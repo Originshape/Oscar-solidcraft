@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 (2026-10-29)
+
+First release.
+
+- An Agent Client Protocol agent for SolidCraft 0.26's Assistant panel: `initialize`, `authenticate`, `logout`,
+  `session/new`, `session/prompt`, `session/cancel`, `session/set_model`, `session/set_config_option` and
+  `session/set_mode`, over newline-delimited JSON-RPC on stdin/stdout.
+- Sign in to OriginShape with the browser (the panel's **Sign in with OriginShape** button) or with a code
+  (`oscar-solidcraft login --device`); the sign-in is kept in the system keychain as "Oscar for SolidCraft" and shared
+  safely by every SolidCraft design tab. `oscar-solidcraft login`, `logout` and `status` in a terminal.
+- Uses the MCP tool server SolidCraft hands over (`solidcraft-app`): tool cards with SolidCraft's titles, calls one at
+  a time with a 6-minute limit, cancellation that reaches the tool server.
+- Streams text and short summaries of its reasoning as they arrive, through OriginShape's metered gateway (Origin1
+  and Origin1 Super), with prompt caching, a picture budget, retries for network trouble, and clear messages for
+  credits, approval, rate limits and an outdated version.
+- Keeps the conversation append-only so the model's signed thinking stays valid: old pictures are pruned only when a
+  new message starts (thinking is cleared with them), and a round refused for a stale thinking signature (for example
+  after OriginShape updates Oscar's instructions) is retried once without thinking.
+- Shows `you@example.com · N credits` under the panel's Connect button (plus the server's name when it is not
+  OriginShape's own), and writes `signed-in.json` so SolidCraft can tell a sign-in exists.
+- Guards against a runaway message: at most 60 model calls, 200,000 output tokens and six retries per message, and it
+  stops when the same tool is asked the same thing a third time without the design changing.
+- Treats what it receives as untrusted: size, count and nesting limits on SolidCraft's messages, prompts, tool lists
+  and tool results; pictures and PDFs checked before they enter the conversation; a sign-in listener that answers only
+  its own callback; a sign-in kept only for the server that issued it; private (0700/0600) files; a log scrubbed of
+  tokens, URL secrets and email addresses; nothing but JSON-RPC on stdout and no tracebacks on stderr. `SECURITY.md`
+  says what it stores and sends.

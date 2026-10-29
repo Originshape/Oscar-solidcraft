@@ -1,0 +1,29 @@
+Oscar for SolidCraft
+Copyright 2026 OriginShape
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Portions are adapted from Oscar for FreeCAD (https://github.com/Originshape/Oscar-Freecad, Apache-2.0,
+Copyright 2026 OriginShape), at commit eab3966 (release 0.2.1). The adapted files are:
+
+  src/oscar_solidcraft/auth/__init__.py      from oscar/auth/__init__.py
+  src/oscar_solidcraft/auth/account.py       from oscar/auth/account.py
+  src/oscar_solidcraft/auth/config.py        from oscar/auth/config.py
+  src/oscar_solidcraft/auth/device.py        from oscar/auth/device.py
+  src/oscar_solidcraft/auth/discovery.py     from oscar/auth/discovery.py
+  src/oscar_solidcraft/auth/keystore.py      from oscar/auth/keystore.py
+  src/oscar_solidcraft/auth/loopback.py      from oscar/auth/loopback.py
+  src/oscar_solidcraft/auth/pkce.py          from oscar/auth/pkce.py
+  src/oscar_solidcraft/auth/session.py       from oscar/auth/session.py
+  src/oscar_solidcraft/auth/transport.py     from oscar/auth/transport.py
+  src/oscar_solidcraft/context_guard.py      from oscar/context_guard.py
+  src/oscar_solidcraft/fsretry.py            from oscar/fsretry.py
+  src/oscar_solidcraft/logs.py               from oscar/turnlog.py
+  tests/support/fake_originshape.py          from tests/support/fake_originshape.py
+  tests/support/isolation.py                 from tests/support/isolation.py
+  tests/test_auth_basics.py, test_auth_device.py, test_auth_fake.py, test_auth_keystore.py,
+  test_auth_loopback.py, test_auth_redaction.py, test_auth_session.py   from the tests of the same names
+
+They were modified for this program: its own OAuth client and keychain item, its own folders, SolidCraft wording, the
+FreeCAD settings and workspace code removed. Nothing in this product comes from FreeCAD itself or from the
+MIT-licensed parts of Oscar for FreeCAD (oscar/cad/).
