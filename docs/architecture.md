@@ -52,6 +52,11 @@ expects".
 3. `authenticate`: the loopback sign-in. The browser opens detached; the label says "Finish signing in in your
    browser…"; the website's result page is `<app>/device/done?app=solidcraft&result=<outcome>`. A second
    `authenticate` cancels the first. Every failure is -32000, so SolidCraft shows its sign-in box again.
+4. While a chat is open, until the process ends: `GET /v1/me` every 45 s (`HEARTBEAT_S`). OriginShape's Integrations
+   page shows SolidCraft as *Running* while a sign-in of this client was used in the last 3 minutes, and the server
+   records a use at most once a minute, so a use lands every 90 s and one lost call doesn't show it stopped. The same
+   call keeps the label's credits current and notices a sign-in revoked on the website; the label is sent only when it
+   changed. Signed out, nothing is asked; a failed call is logged and the next one goes out on time.
 
 ## A turn
 
@@ -97,6 +102,7 @@ contain "auth": SolidCraft reads any message containing it as "sign-in needed".
 | Model call | `POST /v1/llm/anthropic/v1/messages`, `Authorization: Bearer <access token>`, `stream: true`, `thinking: {"type": "adaptive", "display": "summarized"}`, model `origin1` / `origin1-super` |
 | Headers | `user-agent: Oscar-SolidCraft/<v>`, `x-oscar-client: oscar-solidcraft/<v>+solidcraft-<SolidCraft v>`, `x-oscar-session: <ACP session id>`, `x-oscar-project: <first 32 hex of sha256(session id)>` |
 | Account | `GET /v1/me` (`client.latest_version` / `client.min_version` for the version gate and "update available"), `GET /v1/models` |
+| Running | `GET /v1/me` every 45 s while a chat is open: the website's *Running* is "this client's sign-in was used in the last 3 minutes" (`GET /v1/me/devices` `online`) |
 | Guides | the model calls `oscar_guide {name}`; this program answers `"Supplied by the OriginShape server."`; the server puts the guide in |
 | Errors | `{"type":"error","error":{"type","code","message","action_url"?,"details"?}}` |
 

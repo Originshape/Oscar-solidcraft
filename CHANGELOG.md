@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- While a chat is open, Oscar checks in with OriginShape every 45 seconds (`GET /v1/me`), so the website's
+  Integrations page shows SolidCraft as **Running** for as long as Oscar is connected, not only while it is answering.
+  The same call keeps the credits under the Connect button current, and shows "Not signed in" within a minute when the
+  sign-in is revoked on the website.
+
 ## 0.1.0 (2026-10-29)
 
 First release.
