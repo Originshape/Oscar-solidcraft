@@ -165,6 +165,8 @@ No browser on this computer? Choose **OriginShape with a code** instead: SolidCr
 
 Pick **Origin1** or **Origin1 Super** in the panel's model menu. Each design tab runs its own Oscar; they share one sign-in.
 
+While Oscar is connected, the **Integrations** page on originshape.design shows SolidCraft as **Running** on this computer, and the credits under the Connect button stay current.
+
 ## Commands
 
 | Command                                | What it does                                                                                                                                   |

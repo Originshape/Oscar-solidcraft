@@ -25,6 +25,9 @@ Rules that shape this file:
   system prompt) are short printable text, ``session/new`` starts at most ``MAX_MCP_SERVERS`` tool servers, and its
   note for agents (``_meta.systemPrompt.append``, sent with every model request) is at most ``MAX_SYSTEM_APPEND``
   characters.
+* While a chat is open the sign-in is used every ``HEARTBEAT_S`` (``/v1/me``), until the process ends: OriginShape's
+  website shows SolidCraft as running only while it is used. The label is sent again only when it changed (credits,
+  a sign-in revoked on the website). Signed out, nothing is asked.
 """
 
 from __future__ import annotations
@@ -66,6 +69,10 @@ MAX_SESSIONS = 8
 MAX_MCP_SERVERS = 8                 # SolidCraft hands over one
 MAX_SYSTEM_APPEND = 32_000          # SolidCraft's note is a few hundred characters
 MAX_CLIENT_FIELD = 64
+# The website shows SolidCraft running while this client's sign-in was used in the last 3 minutes, and the server
+# records a use at most once a minute. Every 45 s, a use lands every 90 s, and one lost call still leaves one inside
+# those 3 minutes.
+HEARTBEAT_S = 45.0
 FALLBACK_MODELS = (ModelInfo("origin1", "Origin1", description="OriginShape's everyday model."),
                    ModelInfo("origin1-super", "Origin1 Super", description="OriginShape's strongest model."))
 NEED_SIGN_IN = "Sign in to OriginShape to use Oscar."
@@ -127,6 +134,7 @@ class Agent:
         self._open_browser = open_browser
         self._sign_in_cancel: Any = None          # threading.Event of the running browser sign-in
         self._status_task: asyncio.Task | None = None
+        self._label: str | None = None             # the last label sent
         self._stopping = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._handlers = {
@@ -177,7 +185,12 @@ class Agent:
 
     async def send_label(self, text: str) -> None:
         """``_auth/status_update``: a NOTIFICATION (SolidCraft answers a request of that name with -32601)."""
+        self._label = text
         await self.conn.notify("_auth/status_update", {"authStatus": {"kind": "account", "label": text}})
+
+    async def _show_label(self, text: str, only_changes: bool) -> None:
+        if not (only_changes and text == self._label):
+            await self.send_label(text)
 
     def status_soon(self, *, force: bool = False) -> None:
         """Refresh the label in the background (``/v1/me`` is cached for 30 s unless ``force``)."""
@@ -187,19 +200,30 @@ class Agent:
             self._status_task.cancel()
         self._status_task = asyncio.get_running_loop().create_task(self._refresh_status(force))
 
-    async def _refresh_status(self, force: bool) -> None:
+    async def _refresh_status(self, force: bool, *, only_changes: bool = False) -> None:
         auth = None
         try:
             auth = self.auth()
             if not await in_thread(auth.has_session):
-                await self.send_label(status.signed_out_label(auth.api_url))
+                await self._show_label(status.signed_out_label(auth.api_url), only_changes)
                 return
             snapshot: AccountSnapshot = await in_thread(auth.account, force)
-            await self.send_label(status.label(snapshot, api_url=auth.api_url))
+            await self._show_label(status.label(snapshot, api_url=auth.api_url), only_changes)
         except SignedOut:
-            await self.send_label(status.signed_out_label(auth.api_url if auth is not None else None))
+            await self._show_label(status.signed_out_label(auth.api_url if auth is not None else None), only_changes)
         except (AuthError, AgentError) as e:   # offline: keep the label it has
             logs.log_event("status", level="debug", event="not_refreshed", error=type(e).__name__)
+
+    async def _heartbeat(self) -> None:
+        """While a chat is open, use the sign-in every ``HEARTBEAT_S`` (see the module docstring)."""
+        while True:
+            await asyncio.sleep(HEARTBEAT_S)
+            if not self.sessions:
+                continue
+            try:
+                await self._refresh_status(True, only_changes=True)
+            except Exception as e:  # noqa: BLE001 - one unreadable answer must not end the heartbeat
+                logs.log_event("acp", level="warning", event="heartbeat_failed", error=type(e).__name__)
 
     def _on_auth_change(self, event: dict) -> None:
         """``status`` listener (any thread): a sign-out this process did not ask for updates the label too."""
@@ -438,10 +462,12 @@ class Agent:
                 pass
         serve = self._loop.create_task(self.conn.serve())
         stopping = self._loop.create_task(self._stopping.wait())
+        heartbeat = self._loop.create_task(self._heartbeat())
         logs.log_event("acp", event="start", version=__version__)
         try:
             await asyncio.wait({serve, stopping}, return_when=asyncio.FIRST_COMPLETED)
         finally:
+            heartbeat.cancel()
             status.remove_listener(self._on_auth_change)
             await self.shutdown()
             for task in (serve, stopping):

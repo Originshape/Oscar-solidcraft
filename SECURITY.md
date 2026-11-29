@@ -28,7 +28,8 @@ Nothing else is written: not your messages, attachments, pictures or tool result
 ## What it sends, and to whom
 
 - **OriginShape** (`https://app.originshape.design`, or the server you chose; https only, except a server on your own
-  computer): the sign-in requests; `GET /v1/me` and `/v1/models`; and for each message, the conversation so far (your
+  computer): the sign-in requests; `GET /v1/me` and `/v1/models` (`/v1/me` also every 45 seconds while a chat is open,
+  so the website can show that Oscar is running in SolidCraft); and for each message, the conversation so far (your
   messages, attached pictures and PDFs, the view picture SolidCraft attaches, and the results of SolidCraft's tools,
   with credentials replaced by `[redacted credential]`). OriginShape's server adds Oscar's instructions and sends the
   request to its model provider (Anthropic), and bills your credits. The request headers name this program's version,
