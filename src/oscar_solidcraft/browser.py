@@ -37,7 +37,27 @@ def _command(url: str) -> list[str] | None:
     custom = (os.environ.get("BROWSER") or "").strip()
     if custom:
         # webbrowser's convention: several commands separated by os.pathsep; the first is used here.
-        parts = shlex.split(custom.split(os.pathsep)[0], posix=os.name != "nt")
+        quote = ""
+        escaped = False
+        end = len(custom)
+        for index, char in enumerate(custom):
+            if escaped:
+                escaped = False
+            elif char == "\\" and quote == "'":
+                escaped = True
+            elif quote:
+                if char == quote:
+                    quote = ""
+            elif char in ("'", '"'):
+                quote = char
+            elif char == os.pathsep:
+                end = index
+                break
+        # Windows paths use backslashes, which POSIX parsing treats as escapes. Parse the command with Windows
+        # rules, then remove the quoting characters because CreateProcess receives argv values, not shell text.
+        parts = shlex.split(custom[:end], posix=False)
+        parts = [part[1:-1] if len(part) >= 2 and part[0] == part[-1] and part[0] in ("'", '"') else part
+                 for part in parts]
         if not parts:
             return None
         if any("%s" in part for part in parts):
