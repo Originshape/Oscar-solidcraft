@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: ubuntu-latest
+            python: "3.11"
+          - os: ubuntu-latest
+            python: "3.12"
+          # Windows covers the platform-specific paths (msvcrt stdio mode, Credential
+          # Manager keystore) and - until the CRLF fix for the doctrine file lands -
+          # catches the fresh-checkout truncation the installation audit found (F1).
+          - os: windows-latest
+            python: "3.11"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      # The whole suite runs. Four tests are deselected, each for a stated reason;
+      # nothing else is skipped, and local runs are unaffected (the deselects live
+      # only in this command):
+      #
+      # 1. test_auth_loopback.py BrowserOpenerTest::test_only_web_urls_... - opens a
+      #    real browser process; GitHub runners are headless and have none.
+      # 2. test_acp_e2e.py CancelTest::test_cancel_while_the_model_is_streaming and
+      # 3. test_gateway.py RoundTest::test_cancelling_stops_the_stream_at_once -
+      #    wall-clock timing assertions on streaming cancellation; they pass locally
+      #    but flake under shared-runner load.
+      # 4. test_auth_device.py PollTest::test_polling_too_fast_... - same class:
+      #    timed interval growth; flaked once under parallel load, passes on rerun.
+      #
+      # The SolidCraft-engine suites (tests/test_solidcraft_*, test_acceptance_,
+      # test_parameters_, test_clarify_) skip themselves without SOLIDCRAFT_CLI, so
+      # they stay visible as skips, not failures.
+      - name: Tests
+        run: >-
+          python -m pytest tests/ -q
+          --deselect tests/test_auth_loopback.py::BrowserOpenerTest::test_only_web_urls_are_opened_and_always_as_one_argument
+          --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming
+          --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+          --deselect tests/test_auth_device.py::PollTest::test_polling_too_fast_gets_slow_down_and_the_interval_grows_by_five
