@@ -40,6 +40,7 @@ packages = ["src/oscar_solidcraft"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "docs", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE", "NOTICE"]
+exclude = ["docs/research/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
