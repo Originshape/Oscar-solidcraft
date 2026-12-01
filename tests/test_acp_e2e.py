@@ -325,6 +325,9 @@ class ErrorTest(AgentCase):
         agent = self.agent()
         self.sign_in(agent)
         sid = agent.new_session()["result"]["sessionId"]
+        initial_label = "ada@example.com · 42.5 credits" + self.on
+        agent.wait_for(lambda message: message.get("method") == "_auth/status_update"
+                       and message["params"]["authStatus"]["label"] == initial_label)
         self.fake.set_client(minimum="0.2.0", latest="0.2.0")
         # /v1/me is cached for 30 s; every turn ends with a fresh read, after which the gate applies.
         self.assertEqual(self.prompt(agent, sid)["result"], {"stopReason": "end_turn"})
