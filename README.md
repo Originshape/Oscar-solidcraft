@@ -98,7 +98,7 @@ Resolve-Path .\.venv\Scripts\oscar-solidcraft.exe
 PowerShell displays the full executable path, for example:
 
 ```text
-C:\Users\amrut\oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
+C:\Users\YourName\oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
 ```
 
 Copy the resulting path and paste it into SolidCraft's **Agent command** field.
