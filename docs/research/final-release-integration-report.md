@@ -1,6 +1,6 @@
 # Oscar local release integration report
 
-**Status: PASS for local integration and verification** — the oversized-response classification is fixed, the supported Windows test matrix passes, and rebuilt wheel/sdist artifacts pass clean installation smoke tests. Twine was unavailable, and no GitHub-hosted CI run or PyPI publication was performed.
+**Status: PASS for local implementation and verification; remote platform results pending.** The cross-platform workflow and independent pure-Python selection are in place and locally checked. Windows test evidence and package inspections pass. GitHub-hosted macOS and Linux results are pending because this branch remains local.
 
 ## Scope and Git state
 
@@ -22,6 +22,28 @@
 - Kept only `tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming` and `tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once` deselected by `.github/workflows/ci.yml`. Local Windows runs reproduced the former's 10-second response wait timeout and the latter's approximately 30-second blocked close against a sub-second assertion. They were not broadly skipped and remain runnable outside the CI command.
 - Updated the Windows CI comment to say the job verifies the CRLF doctrine fix after checkout.
 - The workflow was parsed and its two deselections were checked before final packaging; the local full-suite runs used those exact two exclusions.
+
+## Cross-platform CI implementation
+
+At commit `8b33aa8`, the existing workflow covered Ubuntu on Python 3.10–3.12 and Windows only on 3.11, installed with pip, and had no separate pure-test or packaging job. The new workflow expands the full-suite matrix to all nine OS/Python combinations, uses uv, and adds the two independent jobs below.
+
+The updated `.github/workflows/ci.yml` defines:
+
+- `tests`: a 3 × 3 matrix covering Windows, macOS, and Ubuntu on Python 3.10, 3.11, and 3.12. Each job installs Python, installs the pinned official `setup-uv` action, runs `uv sync --python <version> --extra dev`, then runs the full suite with only the two documented cancellation deselections. The five real-CAD tests keep their existing `SOLIDCRAFT_CLI` guards and skip when the runner has no SolidCraft installation.
+- `pure-python-tests`: Ubuntu on Python 3.10, 3.11, and 3.12, independently running `pytest -m "not requires_solidcraft"`. The marker is registered in `pyproject.toml` and applied at module level only to `test_acceptance_headless.py`, `test_clarify_headless.py`, `test_parameters_headless.py`, `test_solidcraft_all_tools.py`, and `test_solidcraft_real.py`.
+- `package`: Ubuntu/Python 3.11, running `uv build --system-certs` and a standard-library archive inspection for `Requires-Python`, license metadata, CLI entry point, Python modules, doctrine, license files, and exclusion of internal research reports.
+
+Test classification: the remaining tests use local fake HTTP/MCP servers, mock OS backends, temporary files, and/or child Python processes. They do not require a public OriginShape service, account, credentials, GUI, or CAD software. `test_auth_keystore.py` exercises Windows Credential Manager, macOS Keychain, and Linux SecretTool through fakes; the real macOS keychain test is explicitly opt-in and is not enabled in CI. Native Windows browser, stdio, and credential paths are exercised on the Windows matrix; macOS/Linux platform paths are exercised on their respective runners. The clarification CAD test also needs an existing audit model fixture; it remains excluded from pure tests and is skipped in ordinary CI unless both its fixture and SolidCraft CLI are supplied.
+
+The local pure-Python command was:
+
+```powershell
+python -m pytest tests/ -m "not requires_solidcraft" -q --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+```
+
+On Windows/Python 3.11.15 it returned **357 passed, 2 skipped, 7 deselected in 87.38 seconds**. The 7 deselections comprise the five `requires_solidcraft` tests and the two documented cancellation tests. The workflow YAML parsed successfully; assertions verified all nine OS/Python combinations, the pure job's three Python versions, two exclusions in each test command, and the packaging build step. The local package archive inspection also passed on Windows/Python 3.11.15; it is not a GitHub-hosted package-job result.
+
+No GitHub Actions run was triggered: the branch is intentionally not pushed. Windows results are available from the previous local full-suite runs below. **macOS and Linux results are pending actual GitHub Actions execution**; they are not represented as passed.
 
 ## Test evidence
 
@@ -69,7 +91,7 @@ Artifacts rebuilt from the integration tree:
 | Artifact | Size | SHA-256 |
 | --- | ---: | --- |
 | `oscar_solidcraft-0.1.0-py3-none-any.whl` | 130,432 bytes | `1076fef0f56f4cc6fbd016bd4fde609662b05d1344f2835f7814e9124461e887` |
-| `oscar_solidcraft-0.1.0.tar.gz` | 240,927 bytes | `91b4af623de3c81c212a0e02fe3a0f4896a3e9e5e7b5d005779f7e05c2419319` |
+| `oscar_solidcraft-0.1.0.tar.gz` | 241,025 bytes | `1c8c4387ce228886b8384fd2dda3d16a275022f30f862782b5dceebd93e4b3eb` |
 
 Both archives contain the doctrine Markdown and Python modules. The wheel contains the `oscar-solidcraft` console entry point, `oscar_solidcraft.cli:main`; package metadata reports version `0.1.0`, Python `>=3.10`, and Apache-2.0. `LICENSE` and `NOTICE` are present. The sdist excludes `docs/research`, virtual environments, build output, `.git`, and `node_modules`. A scan found no personal README path or credential-pattern matches in the archives. Twine was unavailable, so `twine check` was not run; archive metadata was inspected directly.
 
@@ -85,13 +107,14 @@ The wheel and sdist were independently installed into new Python 3.11.15 environ
 ## Changed files in the integration result
 
 - `.gitattributes` — LF rules for Python and Markdown.
-- `.github/workflows/ci.yml` — Windows checkout note and only the two evidenced streaming-cancellation deselections.
+- `.github/workflows/ci.yml` — Windows/macOS/Linux and Python 3.10–3.12 matrix, independent pure-test and package jobs, and only the two evidenced streaming-cancellation deselections.
 - `README.md` — installation and Python evidence updates; replaced the personal Windows path in the executable example with `YourName`.
-- `pyproject.toml` — retains `>=3.10`; excludes internal `docs/research/**` from sdist.
+- `pyproject.toml` — retains `>=3.10`, excludes internal `docs/research/**` from sdist, and registers the pure-test marker.
 - `src/oscar_solidcraft/browser.py` — Windows parsing correction required by the fake-browser regression test.
 - `src/oscar_solidcraft/auth/transport.py` — reject an oversized declared `Content-Length` before reading the response.
 - `src/oscar_solidcraft/doctrine.py` — normalize CRLF before applying the doctrine length limit.
 - `tests/test_auth_basics.py` — assert the oversized response status, and verify early rejection does not read the body.
+- `tests/test_acceptance_headless.py`, `tests/test_clarify_headless.py`, `tests/test_parameters_headless.py`, `tests/test_solidcraft_all_tools.py`, `tests/test_solidcraft_real.py` — explicit `requires_solidcraft` markers for pure-test selection.
 - `tests/test_doctrine.py` — doctrine loading and stability regression coverage.
 - `docs/research/crlf-installation-fix-report.md` — source branch report.
 - `docs/research/oversized-auth-response-fix-report.md` — root cause and verification for the transport fix.
@@ -100,12 +123,23 @@ The wheel and sdist were independently installed into new Python 3.11.15 environ
 
 ## Final pre-commit audit
 
-Reviewed the complete diff against `508e1ce`. The one local commit contains exactly these five paths:
+The pre-commit audit against `508e1ce` found five intended paths and produced local commit `8b33aa82e96975add2d2fbc0854b0eb168bfc25d`. The current cross-platform CI update is a separate local change set containing exactly these eight paths:
+
+- `.github/workflows/ci.yml`
+- `pyproject.toml`
+- `tests/test_acceptance_headless.py`
+- `tests/test_clarify_headless.py`
+- `tests/test_parameters_headless.py`
+- `tests/test_solidcraft_all_tools.py`
+- `tests/test_solidcraft_real.py`
+- `docs/research/final-release-integration-report.md`
+
+The original five audit paths were:
 
 - `README.md`
 - `src/oscar_solidcraft/auth/transport.py`
 - `tests/test_auth_basics.py`
-- `docs/research/final-release-integration-report.md`
+- `docs/research/final-release-integration-report.md` (also updated by the current CI commit)
 - `docs/research/oversized-auth-response-fix-report.md`
 
 The README keeps Python 3.10 as the minimum and limits verified-version claims to 3.10–3.12. `pyproject.toml` remains `>=3.10`; `.gitattributes`, CI exclusions, doctrine normalization and the 12,000-character limit were checked. The sdist contains no `docs/research` files. The reviewed diff had no credential-pattern hits or user-specific machine paths; the README executable path is an explicit `YourName` placeholder. `git diff --check` passed.
@@ -114,11 +148,12 @@ The original Codex and ZCode worktrees remain at their recorded source commits. 
 
 ## Remaining work
 
-1. Twine metadata validation remains unrun because Twine is unavailable.
-2. Python 3.13 remains untested; no compatibility claim or metadata upper bound was added.
+1. GitHub-hosted Windows/macOS/Linux matrix results are pending; triggering them requires a later push authorized separately by the user.
+2. Twine metadata validation remains unrun because Twine is unavailable.
+3. Python 3.13 remains untested; no compatibility claim or metadata upper bound was added.
 
 No changes in this report establish Python 3.13 compatibility or authorize publishing, pushing, or merging.
 
 ## Final verdict
 
-**PASS — ready for owner review.** The exact local commit hash is provided in the final audit completion message; the report is included in that content-derived commit and cannot contain its own hash.
+**PASS — ready for owner review.** The cross-platform workflow is committed locally after validation; its hash is provided in the completion message because this report is part of that content-derived commit. Remote macOS/Linux CI results remain pending.

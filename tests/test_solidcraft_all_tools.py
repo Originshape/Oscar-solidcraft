@@ -18,11 +18,14 @@ import os
 import sys
 import unittest
 
+import pytest
+
 from support.acp_client import AcpProcess
 from support.fake_originshape import sse_message, text, tool_use
 from test_acp_e2e import AgentCase
 
 CLI = os.environ.get("SOLIDCRAFT_CLI", "")
+pytestmark = pytest.mark.requires_solidcraft
 
 
 def _tool(name: str, params: dict) -> dict:

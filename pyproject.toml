@@ -45,3 +45,4 @@ exclude = ["docs/research/**"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
+markers = ["requires_solidcraft: test starts an installed SolidCraft CLI or CAD application"]

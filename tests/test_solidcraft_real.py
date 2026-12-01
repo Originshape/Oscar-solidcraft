@@ -21,12 +21,15 @@ import os
 import sys
 import unittest
 
+import pytest
+
 from support.acp_client import AcpProcess
 from support.fake_originshape import sse_message, text, tool_use
 from test_acp_e2e import AgentCase
 
 CLI = os.environ.get("SOLIDCRAFT_CLI", "")
 CORE_ONLY = os.environ.get("OSCAR_MCP_ALL_TOOLS", "").strip().lower() in ("off", "0", "false", "no")
+pytestmark = pytest.mark.requires_solidcraft
 
 
 @unittest.skipUnless(CLI and os.access(CLI, os.X_OK), "set SOLIDCRAFT_CLI to a solidcraft-cli binary to run this")

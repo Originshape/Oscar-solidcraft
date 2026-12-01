@@ -18,12 +18,15 @@ import os
 import sys
 import unittest
 
+import pytest
+
 from support.acp_client import AcpProcess
 from support.fake_originshape import sse_message, text, tool_use
 from test_acp_e2e import AgentCase
 
 CLI = os.environ.get("SOLIDCRAFT_CLI", "")
 BOX = r"D:\tmp\master-audit-20261201\box.stl"          # the audit's 30 x 20 x 10 mm fixture
+pytestmark = pytest.mark.requires_solidcraft
 
 # The shared plate: parameters with descriptive comments, two hole diameters (the ambiguity pair).
 PLATE = [
