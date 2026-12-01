@@ -1,53 +1,98 @@
-# Oscar doctrine CRLF installation fix report
+# Oscar CRLF and PyPI build verification report
 
-**Status: BLOCKED** — the Windows CRLF defect is fixed and verified, but distribution builds and clean artifact installations could not be completed because the build backend could not be fetched with TLS certificate validation enabled.
+**Status: PASS** — the Windows CRLF doctrine regression is fixed, and both the wheel and source distribution passed archive inspection and clean Python 3.11 installation smoke tests. Twine was unavailable, so its optional metadata check was not run.
 
-## Root cause
+## Root cause and safe TLS diagnosis
 
-At base commit `515b066a9457bad89e961586e73014aa196cbd6d`, `doctrine._read()` decoded doctrine bytes and immediately stripped them, then compared `len(text)` to the 12,000-character `DOCTRINE_MAX`. On a Windows checkout with CRLF, every line ending added one extra character. The installation-readiness audit measured the shipped doctrine at 12,067 characters after Windows checkout, so the final “How to answer” section was replaced by the truncation note. The normal LF checkout measured 11,960 characters.
+At base commit `515b066a9457bad89e961586e73014aa196cbd6d`, `doctrine._read()` decoded the text and applied the 12,000-character limit before normalizing CRLF. The Windows checkout measured 12,067 characters; truncation removed the final “How to answer” section. LF content measured 11,960 characters.
 
-The same issue affected files supplied through `OSCAR_DOCTRINE_FILE` because both paths use `_read()`.
+The build failure was caused by the process environment's `SSL_CERT_FILE` override:
 
-## Files changed
+- `SSL_CERT_FILE=C:\Users\amrut\miniconda3\Library\ssl\cacert.pem` (file exists, 230,814 bytes).
+- Python's default verify path used the same file. That bundle loaded 148 CAs and did not contain the installed `Avast Web/Mail Shield Root`; the native Windows certificate store contained 192 CAs and did contain it.
+- No `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, or `NO_PROXY` variable was set. WinHTTP and Internet Settings reported direct access/no configured proxy (`ProxyEnable=0`). An Avast TLS-scanning root is installed, but the peer certificate issuer was not captured; whether Avast intercepted this particular PyPI connection is therefore undetermined.
+- Windows `curl 8.23.0` using Schannel successfully verified `https://pypi.org/simple/hatchling/` and returned HTTP 200.
+- `uv build` and `uv build --system-certs` failed while `SSL_CERT_FILE` remained set, with `UnknownIssuer`. Removing that override **only from the build process** and using the already trusted Windows native store succeeded: `Remove-Item Env:SSL_CERT_FILE; uv build --system-certs`.
 
-- `.gitattributes` — forces LF checkout for `*.py` and `*.md`.
-- `src/oscar_solidcraft/doctrine.py` — normalizes CRLF to LF before stripping and measuring.
-- `tests/test_doctrine.py` — adds CRLF, normalized-size, final-section, and system-prompt stability regression coverage; existing LF override and disable tests remain.
+No global certificate or proxy settings were changed. TLS verification remained enabled; no trusted-host option, insecure transport, or validation bypass was used. The installed build backend requirement was the project's declared `hatchling>=1.21`, fetched through the verified native trust path.
+
+## Fix and exact files changed
+
+- `.gitattributes` — `*.py text eol=lf` and `*.md text eol=lf`.
+- `src/oscar_solidcraft/doctrine.py` — `_read()` now replaces `\r\n` with `\n` before stripping and measuring. The 12,000-character cap is unchanged.
+- `tests/test_doctrine.py` — regression coverage for LF input, CRLF override normalization before the cap, final-section retention, existing override/disable behavior, and read-once system-prompt stability.
+- `pyproject.toml` — excludes `docs/research/**` from the sdist. The first archive inspection showed the broad `docs` include was also shipping internal research reports, so this keeps those local reports out of the release archive.
 - `docs/research/crlf-installation-fix-report.md` — this report.
 
-No README or GitHub Actions workflow was changed.
+No README or GitHub Actions workflow was modified.
 
-## Fix and regression results
+## Regression tests and Windows clean clone
 
-`_read()` now decodes, replaces `\r\n` with `\n`, and strips before applying the existing 12,000-character limit. The limit was not increased.
+Baseline on the Windows checkout before the fix: `pytest -q tests/test_doctrine.py` → **1 failed, 5 passed**; the failure showed the shipped doctrine at 12,067 characters, greater than `DOCTRINE_MAX=12000`.
 
-On the pre-fix Windows checkout, `pytest -q tests/test_doctrine.py` reproduced the issue: **1 failed, 5 passed**, with the shipped doctrine measuring 12,067 characters. After the fix, the focused suite passed: **8 passed**. Coverage verifies LF override behavior, a CRLF override that is longer than the cap before normalization but within it afterward, preservation of the final doctrine section, override and disable behavior, and stability of the system prompt after its first doctrine read.
+After the fix: `pytest -q tests/test_doctrine.py` → **8 passed**. The test converts the real doctrine bytes into a temporary CRLF override; it asserts the raw CRLF length exceeds the limit, while normalized text is retained exactly, remains within the cap, and ends with the final doctrine sentence.
 
-## Fresh Windows clone with `core.autocrlf=true`
+Fresh clone command:
 
-Created a fresh local clone from `fix/installation-doctrine-crlf` using Git's `core.autocrlf=true` setting. Git reported `eol=lf` for the Python and Markdown files. In that clone:
+```powershell
+git clone --local --branch fix/installation-doctrine-crlf --config core.autocrlf=true D:\Oscar-solidcraft D:\tmp\oscar-solidcraft-autocrlf-test
+```
 
-- Doctrine Markdown bytes: **12,011**.
-- CRLF pairs in the checked-out Markdown: **0**.
-- Normalized doctrine length: **11,960 characters**, within the unchanged 12,000 limit.
-- Final `## How to answer` section and final sentence: present.
-- Focused doctrine tests: **8 passed**.
+In that clone, `git config --get core.autocrlf` returned `true`; `git check-attr` reported `eol: lf` for the Python and doctrine Markdown files. Clone results: Markdown bytes **12,011**, CRLF pairs **0**, normalized doctrine **11,960 characters / 12,000 maximum**, final section present. `pytest -q tests/test_doctrine.py` → **8 passed**.
 
-The regression test separately exercises a CRLF `OSCAR_DOCTRINE_FILE` override, so normalization is checked even when a user-provided override uses Windows line endings.
+## Build and archive inspection
 
-## Wheel, sdist, and clean installation verification
+Build command (PowerShell process-local environment override only):
 
-The existing `pyproject.toml` declares Hatchling as the build backend, `requests>=2.32.4,<3` as the runtime dependency, the `oscar-solidcraft = oscar_solidcraft.cli:main` console entry point, and Apache-2.0 licensing with `LICENSE` and `NOTICE` files. It configures the wheel to include `src/oscar_solidcraft` and the source distribution to include `src`, `tests`, `docs`, and the listed project files.
+```powershell
+Remove-Item Env:SSL_CERT_FILE -ErrorAction SilentlyContinue
+uv build --system-certs
+```
 
-`uv build` could not fetch `hatchling>=1.21` from PyPI: the connection failed with `UnknownIssuer`. Retrying with native/system certificate stores produced the same certificate validation failure. Certificate checks were not disabled. No wheel or sdist was produced in this worktree. Twine is not installed (`twine --version` is unavailable).
+Tool versions: **uv 0.11.32**, **Python 3.11.15** for installation checks.
 
-Because there are no artifacts, I could not inspect wheel/sdist contents or metadata, run `twine check`, or install either artifact into clean virtual environments. The version, signed-out status, doctrine-from-artifact, and ACP handshake checks therefore remain unverified for this branch. I cannot confirm artifact contents or claim PyPI readiness from static packaging configuration alone.
+Artifacts produced:
 
-## Remaining limitations
+| Artifact | Size | SHA-256 |
+| --- | ---: | --- |
+| `oscar_solidcraft-0.1.0-py3-none-any.whl` | 129,606 bytes | `e16856e86a22f1466a5607644414d4e4d38974c864f7e1027f107fe5fe67b85f` |
+| `oscar_solidcraft-0.1.0.tar.gz` | 240,370 bytes | `acb75d80026f9e473ce5332316100eb76f570c6c6e2d154d253d3638de187c20` |
 
-- Resolve the local PyPI TLS trust issue, then run `uv build` and inspect both artifacts.
-- Run `twine check dist/*` if Twine is available.
-- Install the wheel and sdist separately into clean virtual environments and verify version, status, doctrine, and ACP startup.
-- The sdist configuration includes `docs/`; the resulting archive should be inspected to confirm which documentation files it packages, including this requested report.
+Archive inspection results:
 
-The F1 source fix, its regression tests, and fresh Windows clone check pass. **Overall release/package validation remains BLOCKED pending distribution build and clean installation checks.**
+- Wheel: 36 files, 29 Python modules, `oscar_solidcraft/doctrine/solidcraft_assistant.md` included, and `oscar_solidcraft/cli.py` included.
+- Console entry point: `oscar-solidcraft = oscar_solidcraft.cli:main`.
+- Metadata: `Name=oscar-solidcraft`, `Version=0.1.0`, `Requires-Python >=3.10`, `License-Expression=Apache-2.0`.
+- Dependencies: `requests>=2.32.4,<3`; optional extra `pytest>=8` for `dev`.
+- Wheel contains `dist-info/licenses/LICENSE` and `dist-info/licenses/NOTICE`; sdist contains root `LICENSE` and `NOTICE`.
+- Sdist: 73 files, doctrine included, no `docs/research` reports, `.venv`, `node_modules`, `dist`, `.git`, `out`, or `__pycache__` paths.
+- A scan of all 109 archived files for common GitHub, Stripe/OpenAI-style, and AWS credential patterns returned **zero hits**.
+- `twine check dist/*` was not run because Twine is not installed; it was not installed as an extra build tool.
+
+## Clean wheel and sdist installations
+
+Created separate clean environments:
+
+```powershell
+uv venv --python 3.11.15 D:\tmp\oscar-wheel-verify-venv
+uv venv --python 3.11.15 D:\tmp\oscar-sdist-verify-venv
+Remove-Item Env:SSL_CERT_FILE -ErrorAction SilentlyContinue
+uv --system-certs pip install --python D:\tmp\oscar-wheel-verify-venv\Scripts\python.exe D:\tmp\oscar-solidcraft-doctrine-crlf\dist\oscar_solidcraft-0.1.0-py3-none-any.whl
+uv --system-certs pip install --python D:\tmp\oscar-sdist-verify-venv\Scripts\python.exe D:\tmp\oscar-solidcraft-doctrine-crlf\dist\oscar_solidcraft-0.1.0.tar.gz
+```
+
+Each installation resolved only the declared runtime dependency chain and installed `oscar-solidcraft==0.1.0` under Python 3.11.15. With `OSCAR_CREDENTIAL_STORE=memory` and a separate temporary `ORIGINSHAPE_HOME` per installation:
+
+- `oscar-solidcraft --version` → `oscar-solidcraft 0.1.0`, exit 0, empty stderr.
+- `oscar-solidcraft status` → signed-out status, exit 1 by design, empty stderr.
+- Installed doctrine → **11,960 characters**, cap **12,000**, final section present, no truncation note.
+- ACP `initialize` → exit 0, one JSON-RPC line on stdout, empty stderr, response id `1`, agent `oscar-solidcraft`.
+
+These smoke checks passed for both the wheel and the sdist installation.
+
+## Remaining limitations and release status
+
+- Twine metadata validation remains unrun because Twine is unavailable. Archive metadata was inspected directly.
+- This verifies local build/install behavior only; nothing was uploaded to PyPI.
+
+The CRLF regression is resolved, artifacts build and install cleanly, package contents and metadata passed inspection, and both artifact smoke checks passed. **PyPI build verification: PASS.**
