@@ -25,13 +25,18 @@
 
 ## Cross-platform CI implementation
 
-At commit `8b33aa8`, the existing workflow covered Ubuntu on Python 3.10–3.12 and Windows only on 3.11, installed with pip, and had no separate pure-test or packaging job. The new workflow expands the full-suite matrix to all nine OS/Python combinations, uses uv, and adds the two independent jobs below.
+At commit `34ee63c`, the workflow represented the nine full-suite OS/Python combinations as a matrix, producing nine separate test checks, and represented the pure suite as three checks. The revised workflow consolidates them into four test jobs while retaining the same combinations and pure-test versions.
 
-The updated `.github/workflows/ci.yml` defines:
+The updated `.github/workflows/ci.yml` defines four sequential test checks:
 
-- `tests`: a 3 × 3 matrix covering Windows, macOS, and Ubuntu on Python 3.10, 3.11, and 3.12. Each job installs Python, installs the pinned official `setup-uv` action, runs `uv sync --python <version> --extra dev`, then runs the full suite with only the two documented cancellation deselections. The five real-CAD tests keep their existing `SOLIDCRAFT_CLI` guards and skip when the runner has no SolidCraft installation.
-- `pure-python-tests`: Ubuntu on Python 3.10, 3.11, and 3.12, independently running `pytest -m "not requires_solidcraft"`. The marker is registered in `pyproject.toml` and applied at module level only to `test_acceptance_headless.py`, `test_clarify_headless.py`, `test_parameters_headless.py`, `test_solidcraft_all_tools.py`, and `test_solidcraft_real.py`.
-- `package`: Ubuntu/Python 3.11, running `uv build --system-certs` and a standard-library archive inspection for `Requires-Python`, license metadata, CLI entry point, Python modules, doctrine, license files, and exclusion of internal research reports.
+- `windows` (`Windows`): `windows-latest`; sequentially installs and tests Python 3.10, 3.11, and 3.12.
+- `macos` (`macOS`): `macos-latest`; sequentially installs and tests Python 3.10, 3.11, and 3.12.
+- `linux` (`Linux`): `ubuntu-latest`; sequentially installs and tests Python 3.10, 3.11, and 3.12.
+- `pure-python-tests` (`Pure Python`): `ubuntu-latest`; sequentially installs and tests Python 3.10, 3.11, and 3.12 with `pytest -m "not requires_solidcraft"`. The marker is registered in `pyproject.toml` and applied only to `test_acceptance_headless.py`, `test_clarify_headless.py`, `test_parameters_headless.py`, `test_solidcraft_all_tools.py`, and `test_solidcraft_real.py`.
+
+All four test jobs use the existing pinned `setup-uv` action. Each version loop prints its Python version and runs `uv python install`, `uv sync --python <version> --extra dev`, then pytest. Bash jobs use `set -euo pipefail`; the Windows PowerShell loop checks every native-command exit code. A failing version fails its job. The same two cancellation tests are the only explicit deselections.
+
+The separate `package` job (`Build and inspect distributions`) is unchanged: Ubuntu/Python 3.11 runs `uv build --system-certs` and standard-library archive inspection for metadata, CLI entry point, modules, doctrine, license files, and research-report exclusion.
 
 Test classification: the remaining tests use local fake HTTP/MCP servers, mock OS backends, temporary files, and/or child Python processes. They do not require a public OriginShape service, account, credentials, GUI, or CAD software. `test_auth_keystore.py` exercises Windows Credential Manager, macOS Keychain, and Linux SecretTool through fakes; the real macOS keychain test is explicitly opt-in and is not enabled in CI. Native Windows browser, stdio, and credential paths are exercised on the Windows matrix; macOS/Linux platform paths are exercised on their respective runners. The clarification CAD test also needs an existing audit model fixture; it remains excluded from pure tests and is skipped in ordinary CI unless both its fixture and SolidCraft CLI are supplied.
 
@@ -41,7 +46,7 @@ The local pure-Python command was:
 python -m pytest tests/ -m "not requires_solidcraft" -q --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
 ```
 
-On Windows/Python 3.11.15 it returned **357 passed, 2 skipped, 7 deselected in 87.38 seconds**. The 7 deselections comprise the five `requires_solidcraft` tests and the two documented cancellation tests. The workflow YAML parsed successfully; assertions verified all nine OS/Python combinations, the pure job's three Python versions, two exclusions in each test command, and the packaging build step. The local package archive inspection also passed on Windows/Python 3.11.15; it is not a GitHub-hosted package-job result.
+On Windows/Python 3.11.15 it returned **357 passed, 2 skipped, 7 deselected in 87.38 seconds**. The 7 deselections comprise the five `requires_solidcraft` tests and the two documented cancellation tests. The workflow YAML parsed successfully; assertions verified exactly four test jobs, three sequential Python versions per job, all nine OS/Python combinations, only the two cancellation exclusions, and that the package job is unchanged. The local package archive inspection also passed on Windows/Python 3.11.15; it is not a GitHub-hosted package-job result.
 
 No GitHub Actions run was triggered: the branch is intentionally not pushed. Windows results are available from the previous local full-suite runs below. **macOS and Linux results are pending actual GitHub Actions execution**; they are not represented as passed.
 
@@ -60,6 +65,8 @@ python -m pytest tests/ -q --deselect tests/test_acp_e2e.py::CancelTest::test_ca
 | 3.12.1 | 357 passed, 7 skipped, 2 deselected (105.25 s) |
 
 The previous failure and its root cause are detailed in [oversized-auth-response-fix-report.md](oversized-auth-response-fix-report.md). The fake server declared `Content-Length: 1000010`; Windows `requests`/urllib3 raised a read timeout while trying to consume the body, and the general request-exception handler mapped that incomplete read to `unavailable`. The transport now rejects a declared length above the existing 1,000,000-byte limit before reading the body. Missing, invalid, or in-limit declarations still use the existing streamed byte cap, and genuine dropped connections remain `unavailable`.
+
+After the four-job workflow consolidation, a focused local regression selection ran sequentially under the existing Python 3.10, 3.11, and 3.12 environments. It covered doctrine, oversized-response handling, the device-flow poll test, and browser command parsing: **12 passed on each version**. An initial attempt to run all three interpreter selections concurrently had the poll test fail under Python 3.10 and 3.12; the same selections passed when rerun sequentially on all three versions. No poll exclusion was added. The exact workflow structure was parsed and checked: four test jobs, three versions in each, nine full-suite OS/Python combinations, pure-test marker, two explicit cancellation deselections, and a package job structurally unchanged from the prior commit.
 
 Authentication suite: **231 passed, 2 skipped** across auth basics, device flow, loopback, sessions, redaction, keystore, and fake-server tests. The focused oversized-response test and the no-body-read regression both pass.
 
@@ -123,7 +130,7 @@ The wheel and sdist were independently installed into new Python 3.11.15 environ
 
 ## Final pre-commit audit
 
-The pre-commit audit against `508e1ce` found five intended paths and produced local commit `8b33aa82e96975add2d2fbc0854b0eb168bfc25d`. The current cross-platform CI update is a separate local change set containing exactly these eight paths:
+The pre-commit audit against `508e1ce` found five intended paths and produced local commit `8b33aa82e96975add2d2fbc0854b0eb168bfc25d`. The earlier cross-platform CI expansion was committed locally with the following eight paths:
 
 - `.github/workflows/ci.yml`
 - `pyproject.toml`
@@ -133,6 +140,8 @@ The pre-commit audit against `508e1ce` found five intended paths and produced lo
 - `tests/test_solidcraft_all_tools.py`
 - `tests/test_solidcraft_real.py`
 - `docs/research/final-release-integration-report.md`
+
+The subsequent check-consolidation change updates only `.github/workflows/ci.yml` and this report. It replaces the test matrices with four sequential test jobs; it does not change production code or package validation.
 
 The original five audit paths were:
 

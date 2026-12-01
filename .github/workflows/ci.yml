@@ -7,61 +7,106 @@ on:
     branches: [main, develop]
 
 jobs:
-  tests:
-    name: Tests / ${{ matrix.os }} / Python ${{ matrix.python }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.10", "3.11", "3.12"]
+  windows:
+    name: Windows
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
-      - name: Install project and development dependencies
-        run: uv sync --python ${{ matrix.python }} --extra dev
 
       # These are the only timing-sensitive deselections. Both tests remain runnable locally.
       # On Windows, cancellation waits up to 10 s or ~30 s in a blocked HTTP read while asserting sub-second stop.
-      - name: Test
-        run: >-
-          uv run --python ${{ matrix.python }} --no-sync python -m pytest tests/ -q
-          --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming
-          --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($pythonVersion in @('3.10', '3.11', '3.12')) {
+            Write-Host "::group::Windows / Python $pythonVersion"
+            uv python install $pythonVersion
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv sync --python $pythonVersion --extra dev
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv run --python $pythonVersion --no-sync python --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv run --python $pythonVersion --no-sync python -m pytest tests/ -q `
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming `
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host '::endgroup::'
+          }
 
-  pure-python-tests:
-    name: Pure Python / Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.10", "3.11", "3.12"]
+  macos:
+    name: macOS
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::macOS / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      - name: Install project and development dependencies
-        run: uv sync --python ${{ matrix.python }} --extra dev
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::Linux / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
+
+  pure-python-tests:
+    name: Pure Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       # requires_solidcraft is applied only to the five modules that start solidcraft-cli.
       # Everything selected here uses local fakes, temporary files, or subprocesses; no CAD app,
       # GUI, user account, API credential, or external OriginShape service is needed.
-      - name: Test pure Python suite
-        run: >-
-          uv run --python ${{ matrix.python }} --no-sync python -m pytest tests/ -m "not requires_solidcraft" -q
-          --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming
-          --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+      - name: Test pure Python on 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::Pure Python / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -m "not requires_solidcraft" -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
 
   package:
     name: Build and inspect distributions
