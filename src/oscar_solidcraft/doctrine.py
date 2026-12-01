@@ -54,7 +54,7 @@ def _read() -> str | None:
                 data = f.read()
         else:
             data = resources.files("oscar_solidcraft").joinpath(*DOCTRINE_PATH).read_bytes()
-        text = data.decode("utf-8", errors="replace").strip()
+        text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
     except (OSError, ValueError, ModuleNotFoundError) as e:
         from . import logs
         logs.log_event("doctrine", level="warning", event="unreadable", error=str(e))
