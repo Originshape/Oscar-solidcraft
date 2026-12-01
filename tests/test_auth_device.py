@@ -130,6 +130,9 @@ class PollTest(DeviceCase):
 
         flow = self.flow(sleep=impatient)
         code = flow.start()
+        # Keep the first poll inside the server's minimum interval even when a busy Windows test run pauses
+        # between `start` and `poll`; the test is about the slow_down transition, not scheduler latency.
+        self.fake.devices[code.user_code].last_poll = self.fake.clock() + 1
         self.assertTrue(flow.poll(threading.Event()).access_token)
         self.assertEqual(self.sleeps, [5, 10])
         self.assertEqual(self.fake.devices[code.user_code].interval, 10)
