@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import os
+import platform
 import signal
 import sys
 import threading
@@ -209,6 +210,14 @@ class Agent:
                 return
             snapshot: AccountSnapshot = await in_thread(auth.account, force)
             await self._show_label(status.label(snapshot, api_url=auth.api_url), only_changes)
+            if auth.kind == "oauth":
+                await in_thread(auth.authorized_request, "POST", "/v1/me/app-installations/report",
+                                timeout=(2.0, 3.0),
+                                json_body={
+                                    "installed_version": self.client_version or None,
+                                    "os_name": platform.system()[:80] or None,
+                                    "os_version": platform.release()[:120] or None,
+                                })
         except SignedOut:
             await self._show_label(status.signed_out_label(auth.api_url if auth is not None else None), only_changes)
         except (AuthError, AgentError) as e:   # offline: keep the label it has

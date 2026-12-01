@@ -1124,10 +1124,17 @@ class FakeOriginShape:
         ("POST", "/oauth/device_authorization"): "route_device_authorization",
         ("POST", "/oauth/revoke"): "route_revoke",
         ("GET", "/v1/me"): "route_me",
+        ("POST", "/v1/me/app-installations/report"): "route_installation_report",
         ("GET", "/v1/models"): "route_models",
         ("GET", "/v1/plugin"): "route_plugin",
         ("POST", GATEWAY_PATH): "route_gateway",
     }
+
+    def route_installation_report(self, call: RecordedCall):
+        """Accept the best-effort installed host version report from Oscar SolidCraft."""
+        if not self._bearer(call.headers):
+            return self._json(401, envelope("unauthorized", "Invalid sign-in."))
+        return self._json(200, {"reported_at": "2026-12-01T00:00:00Z"})
 
 
 class _Handler(BaseHTTPRequestHandler):

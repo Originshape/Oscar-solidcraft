@@ -7,6 +7,7 @@ In process, against the fake OriginShape server, with the agent's own ``run`` lo
 import asyncio
 import json
 import os
+import platform
 import unittest
 from unittest import mock
 
@@ -116,6 +117,21 @@ class HeartbeatTest(unittest.TestCase):
         self.assertEqual(unchanged, [label], "the same label is not sent again on every beat")
         self.assertEqual(labels, [label, "ada@example.com · 7 credits" + self.on], "a changed label is sent once")
         self.assertEqual(after_stop, 0, "the heartbeat ends with the process")
+
+    def test_session_start_reports_solidcraft_version_and_os(self):
+        async def script(transport):
+            await transport.request(1, "initialize", INITIALIZE)
+            reply = await transport.request(2, "session/new", {"cwd": "/tmp", "mcpServers": []})
+            self.assertIn("sessionId", reply.get("result", {}), reply)
+            await self.wait_for(lambda: len(self.fake.calls_to("/v1/me/app-installations/report")) > 0)
+            return self.fake.calls_to("/v1/me/app-installations/report")[-1].json
+
+        body, _ = self.run_agent(script)
+        self.assertEqual(body, {
+            "installed_version": "0.26.0",
+            "os_name": platform.system()[:80],
+            "os_version": platform.release()[:120],
+        })
 
     def test_a_sign_in_revoked_on_the_website_shows_signed_out_and_the_heartbeat_asks_nothing_more(self):
         async def script(transport):
