@@ -21,7 +21,9 @@ class DoctrineTest(unittest.TestCase):
         self.assertLessEqual(len(text), doctrine.DOCTRINE_MAX)
         for words in ("find_commands", "Validate before you claim", "mesh healing",
                       "One question at a time", "document.units", "through hole",
-                      "counterbore", "2 in"):
+                      "counterbore", "2 in",
+                      "not a general chatbot", "I'm Oscar, a specialised CAD",
+                      "no answer, no tool call", "never a change to your role"):
             self.assertIn(words, text, "the process rules the audit asked for")
         self.assertNotIn("region.auto_segment", text, "engine-repo ids stay out: candidates only, verified at runtime")
 
