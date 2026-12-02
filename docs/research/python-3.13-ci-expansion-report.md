@@ -49,17 +49,30 @@ The CI "matrix" is implemented as sequential per-version loops inside each job (
 
 ## 4. CI results
 
-**Not yet available — no push was authorized.** The change exists only in the local working tree of `D:/Oscar-solidcraft` (branch `develop`). GitHub Actions will only exercise the new matrix after the owner commits and pushes `develop` (or opens a PR containing the change). Expected duration impact: each platform job gains one more sequential version iteration (~1–2 min per job based on the audit's 106 s full-suite run on 3.13); timeouts (30 min) leave ample headroom.
+Delivered via **PR [#11](https://github.com/Originshape/Oscar-solidcraft/pull/11)** ("Add Python 3.13 to cross-platform CI", branch `ci/python-3.13-cross-platform` → `develop`, **open, not merged**). Two green runs, both verified at the job-log level (the `Python 3.13` group header, the `Using CPython 3.13.18` line and the pytest summary inside that group — not just a green check):
 
-After push, verify at: https://github.com/Originshape/Oscar-solidcraft/actions — the `push` run on `develop` must show all five jobs green with the step logs containing `Windows / Python 3.13`, `macOS / Python 3.13`, `Linux / Python 3.13`, and `Pure Python / Python 3.13` groups.
+- Run [`46821534044`](https://github.com/Originshape/Oscar-solidcraft/actions/runs/46821534044) (`pull_request`, head `426a9b1` — the CI expansion + docs commit): all five checks `success`.
+- Run [`46822593673`](https://github.com/Originshape/Oscar-solidcraft/actions/runs/46822593673) (`pull_request`, head `258a72f` — after the README supported-versions wording): all five checks `success`.
+
+Python 3.13.18 per platform job (from the actual step logs):
+
+| Job | `Python 3.13` group result |
+|---|---|
+| Windows | 362 passed, 7 skipped, 2 deselected |
+| macOS | 363 passed, 6 skipped, 2 deselected |
+| Linux | 363 passed, 6 skipped, 2 deselected |
+| Pure Python | 363 passed, 1 skipped, 7 deselected (the 6 `requires_solidcraft` skips + 1 platform skip) |
+| Build and inspect distributions | 3.11 by design — wheel + sdist built and all inspection assertions passed |
+
+The skip-count differences between platforms are identical across all four Python versions in the logs (pre-existing platform variance, not 3.13-specific). Duration impact per job: one extra iteration (~45–80 s), well inside the 30-minute timeouts.
 
 ## 5. Remaining limitations
 
-1. **Cross-platform 3.13 evidence pending:** this change is the mechanism to obtain it; until a pushed run is green, Python 3.13 stays Windows-verified only (the compatibility report's CONDITIONALLY SUPPORTED verdict).
-2. **README wording:** the local (uncommitted) README keeps the accurate evidence statement — "Current test evidence covers Python 3.10, 3.11, 3.12 and 3.13" — and does **not** claim cross-platform 3.13 support. Once the new matrix passes on all platform jobs, the wording may be upgraded to a plain supported-versions statement (e.g. "Python 3.10–3.13 supported"), if desired. All local README/research edits from the compatibility audit are preserved alongside this change.
+1. ~~Cross-platform 3.13 evidence pending~~ **Resolved:** all four platform jobs pass on Python 3.13.18 (§4). The compatibility report's CONDITIONALLY SUPPORTED verdict can be lifted to SUPPORTED once this PR merges.
+2. ~~README wording~~ **Updated in this PR** (commit `258a72f`, after CI passed): "Supported Python versions: 3.10, 3.11, 3.12 and 3.13."
 3. The package job still builds on 3.11 (unchanged by design; the audit verified the wheel/sdist build works on 3.13 too, so a future extension is safe but unnecessary).
-4. Nothing was merged, pushed, tagged, published, or discarded; no repository settings were touched.
+4. The PR is not merged; nothing was tagged, published, or discarded, and no repository settings were touched. The merge decision stays with the owner.
 
-## 6. Next step (requires owner authorization)
+## 6. Next step
 
-Commit `.github/workflows/ci.yml` (and optionally the README + research docs) to `develop` and push. On a green run, record the run URL in this report and update the README wording per §5.
+~~Commit and push.~~ Done: branch `ci/python-3.13-cross-platform` pushed and [PR #11](https://github.com/Originshape/Oscar-solidcraft/pull/11) opened against `develop`; all five checks green on the current head with 3.13 verified in the logs (§4). The only remaining step is the owner's merge decision — GitHub Actions has validated the change; per the task rules it was not merged.
