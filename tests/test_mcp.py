@@ -55,6 +55,29 @@ class SpecTest(unittest.TestCase):
         self.assertLessEqual(len(parsed.name), mcp.MAX_NAME_CHARS)
         self.assertEqual(parsed.env, {"D": "ok"})
 
+    def test_the_child_environment_turns_solidcrafts_all_tools_on(self):
+        """The live Assistant panel's server lists eight tools unless the switch is set, so Oscar sets it — unless
+        the app, the operator or this program's caller already decided it."""
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(mcp.ALL_TOOLS_ENV, None)
+            os.environ.pop("OSCAR_MCP_ALL_TOOLS", None)
+            env = mcp._child_env(spec())
+            self.assertEqual(env[mcp.ALL_TOOLS_ENV], "1")
+        with mock.patch.dict(os.environ, {mcp.ALL_TOOLS_ENV: "0"}):
+            self.assertEqual(mcp._child_env(spec())[mcp.ALL_TOOLS_ENV], "0",
+                             "an operator's choice is never overridden")
+        entry = McpServerSpec(name="solidcraft-app", command="/x/solidcraft-cli", args=["mcp"],
+                              env={mcp.ALL_TOOLS_ENV: "0"})
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(mcp.ALL_TOOLS_ENV, None)
+            self.assertEqual(mcp._child_env(entry)[mcp.ALL_TOOLS_ENV], "0",
+                             "the app's own entry wins")
+        for off in ("off", "0", "no"):
+            with mock.patch.dict(os.environ, {"OSCAR_MCP_ALL_TOOLS": off}, clear=False):
+                os.environ.pop(mcp.ALL_TOOLS_ENV, None)
+                self.assertNotIn(mcp.ALL_TOOLS_ENV, mcp._child_env(spec()),
+                                 f"OSCAR_MCP_ALL_TOOLS={off} leaves the choice to the environment")
+
 
 class ServerTest(unittest.TestCase):
     def setUp(self):

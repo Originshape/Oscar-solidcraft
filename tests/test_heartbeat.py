@@ -12,7 +12,7 @@ import unittest
 from unittest import mock
 
 from oscar_solidcraft import acp, status
-from oscar_solidcraft.acp import Agent
+from oscar_solidcraft.acp import Agent, Session
 from oscar_solidcraft.auth import account, discovery, keystore, session as auth_session
 from oscar_solidcraft.auth.transport import TokenSet, host_of
 from support.acp_client import INITIALIZE
@@ -178,6 +178,107 @@ class HeartbeatTest(unittest.TestCase):
         labels, _ = self.run_agent(script)
         self.assertEqual(broken["left"], 0, "the unexpected error was raised")
         self.assertEqual(labels, [label], "offline or confused: the label stays as it was")
+
+
+class HeartbeatSchedulingTest(unittest.TestCase):
+    def test_heartbeat_reuses_an_in_progress_initial_refresh_then_refreshes_normally(self):
+        async def scenario():
+            agent = Agent(QueueTransport())
+            entered = asyncio.Event()
+            release = asyncio.Event()
+            calls = []
+
+            async def refresh(force, only_changes=False):
+                calls.append((force, only_changes))
+                if len(calls) == 1:
+                    entered.set()
+                    await release.wait()
+
+            agent._refresh_status = refresh
+            agent.status_soon()
+            initial = agent._status_task
+            await entered.wait()
+
+            await agent._heartbeat_refresh()
+            self.assertEqual(calls, [(False, False)], "heartbeat must not overlap the initial refresh")
+
+            release.set()
+            await initial
+            await agent._heartbeat_refresh()
+            self.assertEqual(calls, [(False, False), (True, True)])
+
+        asyncio.run(scenario())
+
+    def test_heartbeat_cycles_run_serially_and_stop_on_cancellation(self):
+        async def scenario():
+            agent = Agent(QueueTransport())
+            agent.sessions["one"] = Session(id="one", cwd="", model="", models=[])
+            first_started, second_started = asyncio.Event(), asyncio.Event()
+            release_first = asyncio.Event()
+            active = maximum_active = calls = 0
+
+            async def refresh(force, only_changes=False):
+                nonlocal active, maximum_active, calls
+                calls += 1
+                active += 1
+                maximum_active = max(maximum_active, active)
+                try:
+                    if calls == 1:
+                        first_started.set()
+                        await release_first.wait()
+                    else:
+                        second_started.set()
+                        await asyncio.Event().wait()
+                finally:
+                    active -= 1
+
+            agent._refresh_status = refresh
+            with mock.patch.object(acp, "HEARTBEAT_S", 0):
+                heartbeat = asyncio.create_task(agent._heartbeat())
+                await first_started.wait()
+                release_first.set()
+                await second_started.wait()
+                self.assertEqual(maximum_active, 1)
+                heartbeat.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await heartbeat
+
+            self.assertEqual(calls, 2)
+            self.assertEqual(active, 0, "cancellation releases the current refresh")
+
+        asyncio.run(scenario())
+
+    def test_one_agents_initial_refresh_does_not_block_another_agents_heartbeat(self):
+        async def scenario():
+            first, second = Agent(QueueTransport()), Agent(QueueTransport())
+            first_started, second_started = asyncio.Event(), asyncio.Event()
+            release_first, release_second = asyncio.Event(), asyncio.Event()
+
+            async def first_refresh(force, only_changes=False):
+                first_started.set()
+                await release_first.wait()
+
+            async def second_refresh(force, only_changes=False):
+                second_started.set()
+                await release_second.wait()
+
+            first._refresh_status = first_refresh
+            second._refresh_status = second_refresh
+            first.status_soon()
+            initial = first._status_task
+            await first_started.wait()
+
+            waiting = asyncio.create_task(second._heartbeat_refresh())
+            await second_started.wait()
+            await first._heartbeat_refresh()
+            self.assertFalse(waiting.done(), "the second agent is making its own refresh")
+
+            release_first.set()
+            release_second.set()
+            await initial
+            await waiting
+
+        asyncio.run(scenario())
 
 
 if __name__ == "__main__":

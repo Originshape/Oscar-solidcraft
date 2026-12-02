@@ -139,6 +139,42 @@ class ClientInputTest(unittest.TestCase):
         self.assertIn(f"only the first {acp.MAX_MCP_SERVERS}", created.startup_problems[0])
         self.assertEqual(len(created.system_append), acp.MAX_SYSTEM_APPEND)
 
+    def test_session_schedules_initial_status_before_eviction_can_yield(self):
+        fake = FakeOriginShape()
+        self.addCleanup(fake.close)
+        for reset in (discovery.clear_cache, auth_session.reset_sessions, keystore.reset_memory,
+                      account.clear_model_cache):
+            reset()
+            self.addCleanup(reset)
+        patcher = mock.patch.dict(os.environ, {"OSCAR_API_URL": fake.url})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        data = fake.issue_tokens()
+        auth_session.get_session(fake.url).complete_sign_in(TokenSet(data["access_token"], data["refresh_token"]))
+
+        async def scenario():
+            agent = Agent(NullTransport())
+            eviction_started, release_eviction = asyncio.Event(), asyncio.Event()
+
+            async def wait_for_eviction():
+                eviction_started.set()
+                await release_eviction.wait()
+
+            agent._evict = wait_for_eviction
+            creating = asyncio.create_task(agent.new_session({"cwd": "/tmp", "mcpServers": []}))
+            await eviction_started.wait()
+            initial_status = agent._status_task
+            self.assertIsNotNone(initial_status, "the initial status refresh must be owned before eviction yields")
+            release_eviction.set()
+            reply = await creating
+            if initial_status is not None:
+                await initial_status
+            await agent.shutdown()
+            return reply
+
+        reply = asyncio.run(scenario())
+        self.assertIn("sessionId", reply)
+
 
 if __name__ == "__main__":
     unittest.main()
