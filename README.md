@@ -8,7 +8,7 @@ Oscar from OriginShape, in [SolidCraft](https://solidcraft.io)'s Assistant panel
 
 - SolidCraft **0.53.0 or newer**.
 - An OriginShape account. Sign-in happens on [originshape.design](https://app.originshape.design); new accounts get trial credits.
-- [uv](https://docs.astral.sh/uv/) to install it (uv brings its own Python; otherwise Python 3.10 or newer). Current test evidence covers Python 3.10, 3.11, 3.12 and 3.13.
+- [uv](https://docs.astral.sh/uv/) to install it (uv brings its own Python; otherwise Python 3.10 or newer). Supported Python versions: 3.10, 3.11, 3.12 and 3.13.
 
 ## Install
 
