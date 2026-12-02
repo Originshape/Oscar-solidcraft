@@ -8,7 +8,7 @@ Oscar from OriginShape, in [SolidCraft](https://solidcraft.io)'s Assistant panel
 
 - SolidCraft **0.53.0 or newer**.
 - An OriginShape account. Sign-in happens on [originshape.design](https://app.originshape.design); new accounts get trial credits.
-- [uv](https://docs.astral.sh/uv/) to install it (uv brings its own Python; otherwise Python 3.10 or newer). Current test evidence covers Python 3.10, 3.11 and 3.12; Python 3.13 has not been tested.
+- [uv](https://docs.astral.sh/uv/) to install it (uv brings its own Python; otherwise Python 3.10 or newer). Current test evidence covers Python 3.10, 3.11, 3.12 and 3.13.
 
 ## Install
 
@@ -16,34 +16,59 @@ The package is **not yet available on PyPI**, so for now the working installatio
 
 ### Install from a cloned repository (works today)
 
-Clone the repository and install it with uv:
+You need Git and uv. If you do not have uv yet, install it first.
+
+**Step 1 — Install uv.**
+
+On Windows, run this in PowerShell:
 
 ```powershell
-git clone <repository-url>
-cd oscar-solidcraft
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
-Create a Python virtual environment:
+On macOS or Linux:
 
-```powershell
-uv venv --python 3.11 .venv
+```sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-Install Oscar and its development dependencies:
+uv lands in `$HOME\.local\bin` on Windows and `~/.local/bin` on macOS/Linux. Open a new terminal (so it is on your PATH) and check it:
 
-```powershell
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+```sh
+uv --version
 ```
 
-The `-e` option installs the project in editable mode. Changes to the local source code are available without reinstalling the package.
+**Step 2 — Clone the Oscar repository.**
 
-Continue with [Configure Oscar in SolidCraft](#2-configure-oscar-in-solidcraft) below to connect it to SolidCraft.
+```sh
+git clone https://github.com/Originshape/Oscar-solidcraft.git
+cd Oscar-solidcraft
+```
+
+**Step 3 — Install Oscar from the cloned source.**
+
+```sh
+uv tool install .
+```
+
+uv builds the package and installs it as an isolated tool with its own Python environment — no virtual environment to create or activate. The `oscar-solidcraft` command ends up in `$HOME\.local\bin` on Windows and `~/.local/bin` on macOS/Linux.
+
+To run Oscar straight from the source instead (for development), see [Development](#development) for the editable installation.
+
+**Step 4 — Verify the installation.**
+
+```sh
+oscar-solidcraft --help
+oscar-solidcraft --version
+```
+
+Continue with [Add Oscar to SolidCraft](#add-oscar-to-solidcraft) below to connect it to SolidCraft.
 
 Update later with:
 
-```powershell
+```sh
 git pull
-uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+uv tool install . --reinstall
 ```
 
 Restart or reconnect Oscar in SolidCraft after updating.
@@ -68,9 +93,11 @@ Update later with:
 uv tool upgrade oscar-solidcraft
 ```
 
-### Connect the cloned installation to SolidCraft
+The project page will be `https://pypi.org/project/oscar-solidcraft/`.
 
-#### 1. Configure Oscar in SolidCraft
+## Add Oscar to SolidCraft
+
+### 1. Configure Oscar in SolidCraft
 
 1. Open **SolidCraft → Preferences → Assistant**.
 2. Select **Add agent**.
@@ -81,13 +108,13 @@ uv tool upgrade oscar-solidcraft
 | ------------- | ----------------------------------- |
 | Kind          | Custom command                      |
 | Name          | Oscar                               |
-| Agent command | Full path to `oscar-solidcraft.exe` |
+| Agent command | see below                           |
 
-#### 2. Find the Agent command
+**If Oscar was installed as a tool** (`uv tool install .` above, or from PyPI after publication): enter `oscar-solidcraft` as the command. If SolidCraft cannot find it, run `uv tool update-shell` and restart SolidCraft, or enter the full path that `where oscar-solidcraft` (Windows) or `which oscar-solidcraft` (macOS/Linux) prints.
 
-SolidCraft requires the full absolute path to Oscar's executable.
+**If Oscar was installed editable for development** (see [Development](#development)): SolidCraft requires the full absolute path to the executable.
 
-**Method 1: Using PowerShell (recommended)**
+*Method 1: Using PowerShell (recommended)*
 
 Open PowerShell in your cloned repository directory and run:
 
@@ -98,14 +125,14 @@ Resolve-Path .\.venv\Scripts\oscar-solidcraft.exe
 PowerShell displays the full executable path, for example:
 
 ```text
-C:\Users\YourName\oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
+C:\Users\YourName\Oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
 ```
 
 Copy the resulting path and paste it into SolidCraft's **Agent command** field.
 
-**Method 2: Using File Explorer**
+*Method 2: Using File Explorer*
 
-1. Open your cloned `oscar-solidcraft` repository.
+1. Open your cloned `Oscar-solidcraft` repository.
 2. Open the `.venv` folder.
 3. Open the `Scripts` folder.
 4. Find `oscar-solidcraft.exe`.
@@ -122,11 +149,13 @@ The command should return `True`.
 
 If it returns `False`, check that the installation completed successfully.
 
-#### 3. Add and connect Oscar
+**Important:** For an editable installation, use the full absolute path to `oscar-solidcraft.exe`. Do not enter just the repository directory or the Python interpreter path.
+
+### 2. Add and connect Oscar
 
 1. Click **Add** or **Save** in the Add Agent dialog.
 2. Find Oscar under the **Agents** section.
-3. Click **Test** to verify that the agent starts successfully.
+3. Click **Test** to verify that the agent starts. Before you have signed in it reports "Sign-in needed"; that is expected.
 4. Select the required permissions.
 5. Click **OK** to save your settings.
 6. Open the **Assistant** panel.
@@ -136,32 +165,7 @@ If it returns `False`, check that the installation completed successfully.
 
 Once authenticated, Oscar is ready to use.
 
-The line under the Connect button shows your signed-in account and available credits.
-
-**Important:** Use the full absolute path to `oscar-solidcraft.exe`. Do not enter just the repository directory or the Python interpreter path.
-
-#### 4. Verify the installation
-
-Run the following command from the repository directory:
-
-```powershell
-.\.venv\Scripts\oscar-solidcraft.exe --version
-```
-
-To run the automated tests:
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest
-```
-
-## Add it to SolidCraft
-
-For users who installed Oscar from PyPI (after publication):
-
-1. Open **Preferences → AI → Add agent → Custom command**, and enter `oscar-solidcraft`.
-2. Press **Test**. Before you have signed in it reports "Sign-in needed"; that is expected.
-3. Open the **Assistant** panel, pick Oscar and press **Connect**.
-4. Press **Sign in with OriginShape**. Your browser opens on originshape.design; approve there, and the panel is ready. The line under the Connect button then shows `you@example.com · 42.5 credits`.
+The line under the Connect button shows your signed-in account and available credits, like `you@example.com · 42.5 credits`.
 
 No browser on this computer? Choose **OriginShape with a code** instead: SolidCraft shows a command to copy. Run it (`oscar-solidcraft login --device`) in a terminal, enter the code it prints on any device, then press **I've signed in: connect again**.
 
@@ -238,6 +242,8 @@ uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/python -m pytest
 ```
+
+On Windows the interpreter is `.venv\Scripts\python.exe`. The `-e` option installs the project in editable mode: changes to the local source code are available without reinstalling. Update later with `git pull` and a repeat of the `uv pip install` line, then restart or reconnect Oscar in SolidCraft.
 
 The tests never touch your keychain, your `~/.originshape` or a real OriginShape server: they run against a fake OriginShape (OAuth, account, model list, and a gateway that behaves like the real one, Oscar's prompt included) and a fake SolidCraft tool server, and they drive `python -m oscar_solidcraft` over stdio the way SolidCraft does.
 
