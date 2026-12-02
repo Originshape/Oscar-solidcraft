@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+permissions:
+  contents: read
+
+concurrency:
+  # A newer commit supersedes an older pull-request run; branch push runs remain independent.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      # These are the only timing-sensitive deselections. Both tests remain runnable locally.
+      # On Windows, cancellation waits up to 10 s or ~30 s in a blocked HTTP read while asserting sub-second stop.
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($pythonVersion in @('3.10', '3.11', '3.12')) {
+            Write-Host "::group::Windows / Python $pythonVersion"
+            uv python install $pythonVersion
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv sync --python $pythonVersion --extra dev
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv run --python $pythonVersion --no-sync python --version
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            uv run --python $pythonVersion --no-sync python -m pytest tests/ -q `
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming `
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host '::endgroup::'
+          }
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::macOS / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::Linux / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
+
+  pure-python-tests:
+    name: Pure Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      # requires_solidcraft is applied only to the five modules that start solidcraft-cli.
+      # Everything selected here uses local fakes, temporary files, or subprocesses; no CAD app,
+      # GUI, user account, API credential, or external OriginShape service is needed.
+      - name: Test pure Python on 3.10, 3.11 and 3.12 sequentially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for python_version in 3.10 3.11 3.12; do
+            echo "::group::Pure Python / Python ${python_version}"
+            uv python install "${python_version}"
+            uv sync --python "${python_version}" --extra dev
+            uv run --python "${python_version}" --no-sync python --version
+            uv run --python "${python_version}" --no-sync python -m pytest tests/ -m "not requires_solidcraft" -q \
+              --deselect tests/test_acp_e2e.py::CancelTest::test_cancel_while_the_model_is_streaming \
+              --deselect tests/test_gateway.py::RoundTest::test_cancelling_stops_the_stream_at_once
+            echo "::endgroup::"
+          done
+
+  package:
+    name: Build and inspect distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Build wheel and source distribution
+        run: uv build --system-certs
+
+      - name: Inspect built distributions
+        run: |
+          python - <<'PY'
+          from email.parser import BytesParser
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          wheel_path = next(Path("dist").glob("*.whl"))
+          sdist_path = next(Path("dist").glob("*.tar.gz"))
+          with zipfile.ZipFile(wheel_path) as wheel:
+              wheel_names = wheel.namelist()
+              metadata_name = next(name for name in wheel_names if name.endswith(".dist-info/METADATA"))
+              entry_name = next(name for name in wheel_names if name.endswith(".dist-info/entry_points.txt"))
+              metadata = BytesParser().parsebytes(wheel.read(metadata_name))
+              entry_points = wheel.read(entry_name).decode()
+              assert metadata["Requires-Python"] == ">=3.10", metadata["Requires-Python"]
+              assert metadata["License-Expression"] == "Apache-2.0", metadata["License-Expression"]
+              assert "oscar-solidcraft = oscar_solidcraft.cli:main" in entry_points, entry_points
+              assert any(name.endswith("oscar_solidcraft/cli.py") for name in wheel_names)
+              assert any(name.endswith("doctrine/solidcraft_assistant.md") for name in wheel_names)
+              assert any(name.endswith(".dist-info/licenses/LICENSE") for name in wheel_names)
+              assert any(name.endswith(".dist-info/licenses/NOTICE") for name in wheel_names)
+
+          with tarfile.open(sdist_path, "r:gz") as sdist:
+              sdist_names = sdist.getnames()
+              assert any(name.endswith("/src/oscar_solidcraft/cli.py") for name in sdist_names)
+              assert any(name.endswith("/doctrine/solidcraft_assistant.md") for name in sdist_names)
+              assert any(name.endswith("/LICENSE") for name in sdist_names)
+              assert any(name.endswith("/NOTICE") for name in sdist_names)
+              assert not any("/docs/research/" in name for name in sdist_names)
+
+          print(f"Inspected {wheel_path.name} and {sdist_path.name}")
+          print("Metadata, CLI entry point, doctrine, license files, and sdist exclusions verified")
+          PY

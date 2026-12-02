@@ -233,6 +233,12 @@ def host_of(url: str) -> str:
 
 def _read_capped(response: requests.Response) -> bytes | None:
     """The body, or None when it is larger than ``MAX_BODY_BYTES``."""
+    try:
+        declared = int(response.headers.get("content-length", ""))
+    except (TypeError, ValueError):
+        declared = 0
+    if declared > MAX_BODY_BYTES:
+        return None
     chunks: list[bytes] = []
     total = 0
     for chunk in response.iter_content(65536):

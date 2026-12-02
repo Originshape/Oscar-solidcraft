@@ -27,7 +27,7 @@ expects".
 | `auth/` | Sign-in, ported from Oscar for FreeCAD with its tests: loopback PKCE and device flows, discovery, the keystore (keychain/file/memory) with a cross-process refresh lock, the session (single-flight refresh, rotation, one silent retry on 401), `/v1/me` and `/v1/models`. |
 | `jsonrpc.py` | Newline-delimited JSON-RPC 2.0 for both ACP (our stdio) and MCP (each child's stdio): concurrent request handling, one writer per stream, -32601 for unknown methods. |
 | `acp.py` | The agent: `initialize`, `authenticate`, `logout`, `session/new`, `session/prompt`, `session/cancel`, `session/set_model`, `session/set_config_option`, `session/set_mode`; sessions; the status label; shutdown. |
-| `mcp.py` | The MCP client: start what SolidCraft gives, handshake, paged `tools/list`, `tools/call` with a 360 s limit, `notifications/cancelled`, stop. |
+| `mcp.py` | The MCP client: start what SolidCraft gives — with SolidCraft's own `SOLIDCRAFT_MCP_ALL_TOOLS=1` set unless the environment decided otherwise, because the panel's server lists only the eight core tools while Oscar is the agent the wider set is for (`OSCAR_MCP_ALL_TOOLS=off` leaves it) — handshake, paged `tools/list`, `tools/call` with a 360 s limit, `notifications/cancelled`, stop. |
 | `tools.py` | The tool list the model sees (names, `crash_reports` left out, `oscar_guide` left to the server), card titles and kinds, MCP results → tool results and cards. |
 | `conversation.py` | The history as Anthropic messages: prompt blocks → content, the append-only rule, cache breakpoints on copies, the stepwise picture budget (which strips thinking when it edits). |
 | `gateway.py` | One model round: headers and body, the SSE parser, the message builder, the error table, retries. |

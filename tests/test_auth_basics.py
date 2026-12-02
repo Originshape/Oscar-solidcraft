@@ -409,6 +409,14 @@ class TransportTest(unittest.TestCase):
             with self.assertRaises(AuthError) as ctx:
                 transport.request("GET", fake.url + "/v1/me")
             self.assertEqual(ctx.exception.code, "bad_response")
+            self.assertEqual(ctx.exception.status, 200)
+
+    def test_declared_oversized_body_is_rejected_without_reading_it(self):
+        response = mock.Mock()
+        response.headers = {"content-length": str(transport.MAX_BODY_BYTES + 1)}
+
+        self.assertIsNone(transport._read_capped(response))
+        response.iter_content.assert_not_called()
 
 
 class AccountParsingTest(unittest.TestCase):
