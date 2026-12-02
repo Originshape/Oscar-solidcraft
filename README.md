@@ -69,10 +69,10 @@ The project page will be `https://pypi.org/project/oscar-solidcraft/`.
 
 Until the package is published on PyPI, install Oscar from its GitHub repository. You need Git installed.
 
-Clone the repository:
+Clone the repository (the `-b develop` selects the branch with the latest fixes until a release is cut from `main`):
 
 ```sh
-git clone https://github.com/Originshape/Oscar-solidcraft.git
+git clone -b develop https://github.com/Originshape/Oscar-solidcraft.git
 cd Oscar-solidcraft
 ```
 
@@ -100,7 +100,7 @@ uv tool install . --reinstall
 
 Restart or reconnect Oscar in SolidCraft after updating.
 
-### Run from a cloned repository&#x20;
+### Run from a cloned repository
 
 Developers can also run Oscar directly from a local clone of the repository without installing the published package.
 
@@ -109,7 +109,7 @@ Developers can also run Oscar directly from a local clone of the repository with
 Open PowerShell and run:
 
 ```powershell
-git clone https://github.com/Originshape/Oscar-solidcraft.git
+git clone -b develop https://github.com/Originshape/Oscar-solidcraft.git
 cd Oscar-solidcraft
 ```
 
@@ -155,14 +155,14 @@ Resolve-Path .\.venv\Scripts\oscar-solidcraft.exe
 PowerShell displays the full executable path, for example:
 
 ```text
-C:\Users\amrut\oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
+C:\Users\YourName\Oscar-solidcraft\.venv\Scripts\oscar-solidcraft.exe
 ```
 
 Copy the resulting path and paste it into SolidCraft's **Agent command** field.
 
 **Method 2: Using File Explorer**
 
-1. Open your cloned `oscar-solidcraft` repository.
+1. Open your cloned `Oscar-solidcraft` repository.
 2. Open the `.venv` folder.
 3. Open the `Scripts` folder.
 4. Find `oscar-solidcraft.exe`.
