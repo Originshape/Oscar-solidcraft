@@ -405,6 +405,12 @@ def _shut(response: requests.Response | None) -> None:
         pass
 
 
+def _shut_later(response: requests.Response | None) -> None:
+    """Close a response off the asyncio loop: urllib3's close can wait behind a concurrent socket read on Windows."""
+    if response is not None:
+        threading.Thread(target=_shut, args=(response,), name="oscar-gateway-close", daemon=True).start()
+
+
 def _chunks(response: requests.Response):
     """The body as it arrives. ``read1`` returns whatever one socket read brings (chunked or not), so a delta is
     shown as soon as it is written; older urllib3 falls back to ``iter_content``."""
@@ -521,7 +527,7 @@ async def _attempt(auth: AuthSession, url: str, body: bytes, headers: dict, on_t
                 return None, value, builder.streamed
     finally:
         abort.set()
-        _shut(holder.get("response"))
+        _shut_later(holder.get("response"))
 
 
 async def complete(auth: AuthSession, data: bytes, headers: dict, *, on_text: Callback, on_thinking: Callback,
