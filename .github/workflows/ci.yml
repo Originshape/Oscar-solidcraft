@@ -26,11 +26,11 @@ jobs:
 
       # These are the only timing-sensitive deselections. Both tests remain runnable locally.
       # On Windows, cancellation waits up to 10 s or ~30 s in a blocked HTTP read while asserting sub-second stop.
-      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+      - name: Test Python 3.10, 3.11, 3.12 and 3.13 sequentially
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($pythonVersion in @('3.10', '3.11', '3.12')) {
+          foreach ($pythonVersion in @('3.10', '3.11', '3.12', '3.13')) {
             Write-Host "::group::Windows / Python $pythonVersion"
             uv python install $pythonVersion
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -56,11 +56,11 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+      - name: Test Python 3.10, 3.11, 3.12 and 3.13 sequentially
         shell: bash
         run: |
           set -euo pipefail
-          for python_version in 3.10 3.11 3.12; do
+          for python_version in 3.10 3.11 3.12 3.13; do
             echo "::group::macOS / Python ${python_version}"
             uv python install "${python_version}"
             uv sync --python "${python_version}" --extra dev
@@ -82,11 +82,11 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
-      - name: Test Python 3.10, 3.11 and 3.12 sequentially
+      - name: Test Python 3.10, 3.11, 3.12 and 3.13 sequentially
         shell: bash
         run: |
           set -euo pipefail
-          for python_version in 3.10 3.11 3.12; do
+          for python_version in 3.10 3.11 3.12 3.13; do
             echo "::group::Linux / Python ${python_version}"
             uv python install "${python_version}"
             uv sync --python "${python_version}" --extra dev
@@ -111,11 +111,11 @@ jobs:
       # requires_solidcraft is applied only to the five modules that start solidcraft-cli.
       # Everything selected here uses local fakes, temporary files, or subprocesses; no CAD app,
       # GUI, user account, API credential, or external OriginShape service is needed.
-      - name: Test pure Python on 3.10, 3.11 and 3.12 sequentially
+      - name: Test pure Python on 3.10, 3.11, 3.12 and 3.13 sequentially
         shell: bash
         run: |
           set -euo pipefail
-          for python_version in 3.10 3.11 3.12; do
+          for python_version in 3.10 3.11 3.12 3.13; do
             echo "::group::Pure Python / Python ${python_version}"
             uv python install "${python_version}"
             uv sync --python "${python_version}" --extra dev
