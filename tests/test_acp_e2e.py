@@ -181,8 +181,10 @@ class FullFlowTest(AgentCase):
         system = first_request["system"]
         self.assertEqual(system[0]["text"], SYSTEM_NOTE)
         self.assertTrue(system[1]["text"].startswith('Instructions from the MCP server "solidcraft-app":\nFake'))
-        self.assertTrue(system[2]["text"].startswith("Context: SolidCraft 0.26.0, through Oscar for SolidCraft 0.1.0"))
-        self.assertEqual([("cache_control" in b) for b in system], [False, False, True])
+        self.assertTrue(system[2]["text"].startswith("# How Oscar works as a SolidCraft assistant"),
+                        "the doctrine ships with the program")
+        self.assertTrue(system[3]["text"].startswith("Context: SolidCraft 0.26.0, through Oscar for SolidCraft 0.1.0"))
+        self.assertEqual([("cache_control" in b) for b in system], [False, False, False, True])
         names = [t["name"] for t in first_request["tools"]]
         self.assertNotIn("crash_reports", names)
         self.assertNotIn("oscar_guide", names, "the server adds it")
@@ -323,6 +325,9 @@ class ErrorTest(AgentCase):
         agent = self.agent()
         self.sign_in(agent)
         sid = agent.new_session()["result"]["sessionId"]
+        initial_label = "ada@example.com · 42.5 credits" + self.on
+        agent.wait_for(lambda message: message.get("method") == "_auth/status_update"
+                       and message["params"]["authStatus"]["label"] == initial_label)
         self.fake.set_client(minimum="0.2.0", latest="0.2.0")
         # /v1/me is cached for 30 s; every turn ends with a fresh read, after which the gate applies.
         self.assertEqual(self.prompt(agent, sid)["result"], {"stopReason": "end_turn"})

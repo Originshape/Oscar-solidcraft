@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import os
+import platform
 import signal
 import sys
 import threading
@@ -209,6 +210,14 @@ class Agent:
                 return
             snapshot: AccountSnapshot = await in_thread(auth.account, force)
             await self._show_label(status.label(snapshot, api_url=auth.api_url), only_changes)
+            if auth.kind == "oauth":
+                await in_thread(auth.authorized_request, "POST", "/v1/me/app-installations/report",
+                                timeout=(2.0, 3.0),
+                                json_body={
+                                    "installed_version": self.client_version or None,
+                                    "os_name": platform.system()[:80] or None,
+                                    "os_version": platform.release()[:120] or None,
+                                })
         except SignedOut:
             await self._show_label(status.signed_out_label(auth.api_url if auth is not None else None), only_changes)
         except (AuthError, AgentError) as e:   # offline: keep the label it has
@@ -221,9 +230,16 @@ class Agent:
             if not self.sessions:
                 continue
             try:
-                await self._refresh_status(True, only_changes=True)
+                await self._heartbeat_refresh()
             except Exception as e:  # noqa: BLE001 - one unreadable answer must not end the heartbeat
                 logs.log_event("acp", level="warning", event="heartbeat_failed", error=type(e).__name__)
+
+    async def _heartbeat_refresh(self) -> None:
+        """Avoid overlapping the per-agent initial/status refresh with a heartbeat tick."""
+        task = self._status_task
+        if task is not None and not task.done():
+            return
+        await self._refresh_status(True, only_changes=True)
 
     def _on_auth_change(self, event: dict) -> None:
         """``status`` listener (any thread): a sign-out this process did not ask for updates the label too."""
@@ -381,10 +397,11 @@ class Agent:
                           servers=servers, startup_problems=problems,
                           catalog=ToolCatalog.build([(s.name, s.tools) for s in servers]))
         self.sessions[session.id] = session
+        # Establish the initial refresh before _evict can await an MCP shutdown and let the heartbeat run.
+        self.status_soon()
         await self._evict()
         logs.log_event("acp", event="session_new", session=session.id, servers=[s.name for s in servers],
                        problems=len(problems), tools=len(session.catalog.entries), model=session.model)
-        self.status_soon()
         return {"sessionId": session.id,
                 "models": {"currentModelId": session.model, "availableModels": [_model_entry(m) for m in models]},
                 "configOptions": _config_options(session)}

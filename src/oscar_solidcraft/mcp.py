@@ -1,8 +1,11 @@
 """MCP client for the tool servers SolidCraft hands over in ``session/new`` (``mcpServers``).
 
 SolidCraft passes one stdio server, ``solidcraft-app`` (``solidcraft-cli mcp --connect 127.0.0.1:PORT``), which
-drives the open design. We start exactly what we are given (command, args, env): an open SolidCraft PR may make the
-command the app binary itself, so nothing here assumes ``solidcraft-cli``.
+drives the open design. We start what we are given (command, args, env) with one addition: SolidCraft's own
+``SOLIDCRAFT_MCP_ALL_TOOLS`` switch, set to ``1`` unless the environment already decided it, because the live
+Assistant panel's server otherwise lists only the eight core tools while Oscar is the agent the wider set is for
+(``_child_env``). A server that does not read the variable ignores it, so a future SolidCraft that hands over a
+different command is unaffected; ``OSCAR_MCP_ALL_TOOLS=off`` leaves the choice to whoever set the environment.
 
 * Start: spawn, ``initialize`` (protocol ``2025-06-18``), ``notifications/initialized``, ``tools/list`` (following
   ``nextCursor``, at most ``MAX_TOOL_PAGES`` pages and ``MAX_LISTED_TOOLS`` tools). The server's ``instructions``
@@ -41,6 +44,18 @@ MAX_NAME_CHARS = 64                  # a server's name from session/new
 MAX_ARGS = 256
 MAX_ENV = 256
 STDERR_CAP_BYTES = 2 * 1024 * 1024
+ALL_TOOLS_ENV = "SOLIDCRAFT_MCP_ALL_TOOLS"    # SolidCraft's own switch for the full tool set
+ALL_TOOLS_OFF = ("off", "0", "false", "no")   # OSCAR_MCP_ALL_TOOLS values that leave the choice to the environment
+
+
+def _child_env(spec: McpServerSpec) -> dict[str, str]:
+    """The environment the server runs in: ours, the entry's, and — unless something already decided it —
+    SolidCraft's all-tools switch on. ``setdefault`` keeps any value the app, this program's caller or the
+    operator set; a server that does not read the variable ignores it."""
+    env = {**os.environ, **spec.env}
+    if os.environ.get("OSCAR_MCP_ALL_TOOLS", "").strip().lower() not in ALL_TOOLS_OFF:
+        env.setdefault(ALL_TOOLS_ENV, "1")
+    return env
 
 
 class McpStartError(Exception):
@@ -168,7 +183,7 @@ class McpServer:
             raise McpStartError(f"{self.name}: {reason}"[:300]) from None
 
     async def _start(self) -> None:
-        env = {**os.environ, **self.spec.env}
+        env = _child_env(self.spec)
         try:
             self._process = await asyncio.create_subprocess_exec(
                 self.spec.command, *self.spec.args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,

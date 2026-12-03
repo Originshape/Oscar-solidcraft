@@ -1,0 +1,122 @@
+name: Release
+
+# Publication is manual-only: dispatch from the branch to release (main after launch promotion),
+# with an explicit confirmation. The publishing job additionally refuses to run outside
+# refs/heads/main and requires the protected 'pypi' environment (reviewer approval).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_publish:
+        description: 'Confirm the upload to PyPI (only effective when dispatched from main)'
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build and inspect distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Build wheel and source distribution
+        run: uv build --system-certs
+
+      # Same inspection contract as the CI package job, plus explicit name/version assertions
+      # against the source __init__.py, so a mis-versioned build can never be uploaded.
+      - name: Inspect built distributions
+        run: |
+          python - <<'PY'
+          import re
+          from email.parser import BytesParser
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          wheel_path = next(Path("dist").glob("*.whl"))
+          sdist_path = next(Path("dist").glob("*.tar.gz"))
+
+          source_version = re.search(
+              r'__version__ = "([^"]+)"',
+              Path("src/oscar_solidcraft/__init__.py").read_text(encoding="utf-8"),
+          ).group(1)
+
+          with zipfile.ZipFile(wheel_path) as wheel:
+              wheel_names = wheel.namelist()
+              metadata = BytesParser().parsebytes(
+                  wheel.read(next(n for n in wheel_names if n.endswith(".dist-info/METADATA"))))
+              entry_points = wheel.read(
+                  next(n for n in wheel_names if n.endswith(".dist-info/entry_points.txt"))).decode()
+              assert metadata["Name"] == "oscar-solidcraft", metadata["Name"]
+              assert metadata["Version"] == source_version, (metadata["Version"], source_version)
+              assert metadata["Requires-Python"] == ">=3.10", metadata["Requires-Python"]
+              assert metadata["License-Expression"] == "Apache-2.0", metadata["License-Expression"]
+              assert "oscar-solidcraft = oscar_solidcraft.cli:main" in entry_points, entry_points
+              assert any(n.endswith("oscar_solidcraft/cli.py") for n in wheel_names)
+              assert any(n.endswith("doctrine/solidcraft_assistant.md") for n in wheel_names)
+              assert any(n.endswith(".dist-info/licenses/LICENSE") for n in wheel_names)
+              assert any(n.endswith(".dist-info/licenses/NOTICE") for n in wheel_names)
+
+          with tarfile.open(sdist_path, "r:gz") as sdist:
+              sdist_names = sdist.getnames()
+              assert any(n.endswith("/src/oscar_solidcraft/cli.py") for n in sdist_names)
+              assert any(n.endswith("/doctrine/solidcraft_assistant.md") for n in sdist_names)
+              assert any(n.endswith("/LICENSE") for n in sdist_names)
+              assert any(n.endswith("/NOTICE") for n in sdist_names)
+              assert not any("/docs/research/" in n for n in sdist_names)
+              assert not any("/.github/" in n for n in sdist_names)
+
+          print(f"Inspected {wheel_path.name} and {sdist_path.name}")
+          print(f"Name oscar-solidcraft, version {source_version}, metadata and contents verified")
+          PY
+
+      - name: Upload distributions for the publishing job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    # Double gate: this job only ever runs on main, and only with an explicit confirmation.
+    # A dispatch from any other branch (e.g. develop) builds but can never publish, and a false
+    # or omitted confirmation never publishes. The protected 'pypi' environment adds reviewer
+    # approval on top (configure it under repository Settings -> Environments).
+    if: github.ref == 'refs/heads/main' && inputs.confirm_publish == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/oscar-solidcraft
+    permissions:
+      id-token: write # OIDC token for PyPI Trusted Publishing — this job only
+    steps:
+      - name: Download the distributions built by this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      # Trusted Publishing: no username, password or API token. The pending publisher must be
+      # registered on PyPI (owner Originshape, repository Oscar-solidcraft, workflow release.yml,
+      # environment pypi) — see docs/research/pypi-release-preparation-2026-12-02.md.
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          print-hash: true

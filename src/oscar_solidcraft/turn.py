@@ -1,8 +1,9 @@
 """One ``session/prompt``: the model-and-tools loop.
 
 The loop is generic on purpose. Oscar's SolidCraft prompt and its guides live on the OriginShape server, which adds
-them to every request made with this program's sign-in (ADR 0013). What this program sends as ``system`` is only
-what SolidCraft and its tools say about themselves, plus a line of context.
+them to every request made with this program's sign-in (ADR 0013). What this program sends as ``system`` is what
+SolidCraft and its tools say about themselves, the assistant doctrine (``doctrine``: the process rules this program
+can guarantee — discovery before execution, honest capabilities, validation before claims), and a line of context.
 
 Old pictures are pruned when the prompt arrives, before it joins the history (``conversation`` explains why that
 also strips the thinking blocks). Each round then sends the conversation, streams text and thinking summaries to
@@ -43,6 +44,7 @@ import platform
 from typing import TYPE_CHECKING, Any
 
 from . import __version__, conversation, gateway, identity, logs, tools
+from .doctrine import doctrine_text
 from .auth import account
 from .auth.transport import AuthError, AuthUnavailable, SignedOut
 from .errors import AgentError, SignInRequired
@@ -80,9 +82,10 @@ def context_line(client_info: dict) -> str:
 
 
 def system_blocks(session: Session, client_info: dict) -> list[dict]:
-    """SolidCraft's note for agents, each MCP server's own instructions, then the context line. The context line is
-    fixed when the session's first turn starts: ``system`` must not change under the conversation (not even at
-    midnight), or every thinking block in it stops matching."""
+    """SolidCraft's note for agents, each MCP server's own instructions, the assistant doctrine, then the context
+    line. The context line is fixed when the session's first turn starts: ``system`` must not change under the
+    conversation (not even at midnight), or every thinking block in it stops matching; the doctrine is read once
+    per process for the same reason."""
     if not session.context:
         session.context = context_line(client_info)
     blocks: list[dict] = []
@@ -92,6 +95,9 @@ def system_blocks(session: Session, client_info: dict) -> list[dict]:
         if server.instructions:
             blocks.append({"type": "text", "text": f"Instructions from the MCP server \"{server.name}\":\n"
                                                    f"{server.instructions}"})
+    doctrine = doctrine_text()
+    if doctrine:
+        blocks.append({"type": "text", "text": doctrine})
     blocks.append({"type": "text", "text": session.context})
     return blocks
 
