@@ -3,4 +3,4 @@
 This module holds only the version, so ``oscar-solidcraft --version`` answers without importing anything else.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

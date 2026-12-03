@@ -168,13 +168,13 @@ class ErrorTableTest(unittest.TestCase):
 class HeadersTest(unittest.TestCase):
     def test_the_contract_headers(self):
         headers = request_headers("3f1c-session", "0.26.0")
-        self.assertEqual(headers["x-oscar-client"], "oscar-solidcraft/0.1.0+solidcraft-0.26.0")
-        self.assertEqual(headers["User-Agent"], "Oscar-SolidCraft/0.1.0")
+        self.assertEqual(headers["x-oscar-client"], "oscar-solidcraft/0.1.1+solidcraft-0.26.0")
+        self.assertEqual(headers["User-Agent"], "Oscar-SolidCraft/0.1.1")
         self.assertEqual(headers["x-oscar-session"], "3f1c-session")
         self.assertRegex(headers["x-oscar-project"], r"^[0-9a-f]{32}$")
         self.assertEqual(headers["anthropic-version"], "2023-06-01")
-        self.assertEqual(gateway.client_header("0.26 beta (x)"), "oscar-solidcraft/0.1.0+solidcraft-0.26betax")
-        self.assertEqual(gateway.client_header(""), "oscar-solidcraft/0.1.0")
+        self.assertEqual(gateway.client_header("0.26 beta (x)"), "oscar-solidcraft/0.1.1+solidcraft-0.26betax")
+        self.assertEqual(gateway.client_header(""), "oscar-solidcraft/0.1.1")
         self.assertNotIn(" ", gateway.client_header("a b c"))
 
     def test_the_body(self):
@@ -228,8 +228,8 @@ class RoundTest(unittest.TestCase):
         self.assertEqual("".join(self.thoughts), "hmm")
         self.assertEqual(message.content[0], {"type": "thinking", "thinking": "hmm", "signature": "sig1"})
         call = self.fake.gateway_requests[-1]
-        self.assertEqual(call.headers["x-oscar-client"], "oscar-solidcraft/0.1.0+solidcraft-0.26.0")
-        self.assertEqual(call.headers["user-agent"], "Oscar-SolidCraft/0.1.0")
+        self.assertEqual(call.headers["x-oscar-client"], "oscar-solidcraft/0.1.1+solidcraft-0.26.0")
+        self.assertEqual(call.headers["user-agent"], "Oscar-SolidCraft/0.1.1")
         self.assertTrue(call.headers["authorization"].startswith("Bearer fake-at-"))
         self.assertEqual(call.json["thinking"], {"type": "adaptive", "display": "summarized"})
 

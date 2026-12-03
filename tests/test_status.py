@@ -25,12 +25,12 @@ class LabelTest(unittest.TestCase):
 
     def test_the_label(self):
         snap = AccountSnapshot(status="approved", email="ada@example.com", credits_balance=42.5,
-                               client_latest_version="0.1.0", client_min_version="0.1.0")
-        self.assertEqual(status.label(snap, "0.1.0"), "ada@example.com · 42.5 credits")
+                               client_latest_version="0.1.1", client_min_version="0.1.1")
+        self.assertEqual(status.label(snap, "0.1.1"), "ada@example.com · 42.5 credits")
         newer = AccountSnapshot(**{**snap.to_dict(), "client_latest_version": "0.2.0"})
-        self.assertEqual(status.label(newer, "0.1.0"), "ada@example.com · 42.5 credits · update available")
+        self.assertEqual(status.label(newer, "0.1.1"), "ada@example.com · 42.5 credits · update available")
         required = AccountSnapshot(**{**snap.to_dict(), "client_min_version": "0.2.0"})
-        self.assertTrue(status.label(required, "0.1.0").endswith("· update required"))
+        self.assertTrue(status.label(required, "0.1.1").endswith("· update required"))
         waiting = AccountSnapshot(status="waitlisted", email="b@example.com")
         self.assertEqual(status.label(waiting), "b@example.com · waiting for approval")
         self.assertEqual(status.label(None), status.SIGNED_OUT_LABEL)
@@ -39,8 +39,8 @@ class LabelTest(unittest.TestCase):
 
     def test_the_label_names_a_server_that_is_not_originshapes_own(self):
         snap = AccountSnapshot(status="approved", email="ada@example.com", credits_balance=42.5)
-        self.assertEqual(status.label(snap, "0.1.0", api_url=config.DEFAULT_API_URL), "ada@example.com · 42.5 credits")
-        self.assertEqual(status.label(snap, "0.1.0", api_url="https://oscar.example.com:8443/api"),
+        self.assertEqual(status.label(snap, "0.1.1", api_url=config.DEFAULT_API_URL), "ada@example.com · 42.5 credits")
+        self.assertEqual(status.label(snap, "0.1.1", api_url="https://oscar.example.com:8443/api"),
                          "ada@example.com · 42.5 credits · on oscar.example.com:8443")
         self.assertEqual(status.label(None, api_url="https://oscar.example.com"),
                          "Not signed in to OriginShape · on oscar.example.com")
