@@ -56,6 +56,58 @@ Update a PyPI installation later with:
 
 The PyPI project page is [`oscar-solidcraft`](https://pypi.org/project/oscar-solidcraft/).
 
+#### Configure the PyPI installation in SolidCraft (Windows)
+
+After installing Oscar using `uv`, configure SolidCraft to launch the installed executable.
+
+**Step 1 — Find the installed executable**
+
+Open PowerShell and run:
+
+    $uvBin = uv tool dir --bin
+    $oscarExe = Join-Path $uvBin "oscar-solidcraft.exe"
+    $oscarExe
+
+Verify that the executable exists:
+
+    Test-Path $oscarExe
+
+The command should return `True`.
+
+**Step 2 — Add Oscar to SolidCraft**
+
+1. Open **SolidCraft → Preferences → Assistant**.
+2. Select **Add agent**.
+3. Choose **Custom command**.
+4. Enter the following details:
+
+| Field | Value |
+| :--- | :--- |
+| **Kind** | Custom command |
+| **Name** | `Oscar` |
+| **Agent command** | Full path stored in `$oscarExe` (or `oscar-solidcraft` if `uv`'s bin directory is on your `PATH`) |
+
+5. Click **Add** or **Save**.
+6. Find **Oscar** under the **Agents** section.
+7. Click **Test** to verify that the agent starts. Before you have signed in, it reports `"Sign-in needed"`; that is expected.
+8. Select the required permissions and save the settings.
+
+**Step 3 — Connect Oscar**
+
+1. Open the **Assistant** panel.
+2. Select **Oscar** and click **Connect**.
+3. Click **Sign in with OriginShape**.
+4. Your browser opens on [originshape.design](https://originshape.design).
+5. Approve the sign-in request. Once authenticated, the line under the **Connect** button shows `you@example.com · 42.5 credits`.
+
+> **No browser on this computer?** Choose **OriginShape with a code** instead: SolidCraft shows a command to copy. Run it (`oscar-solidcraft login --device`) in a terminal, enter the code it prints on any device, then press **I've signed in: connect again**.
+
+Pick **Origin1** or **Origin1 Super** in the panel's model menu. Each design tab runs its own Oscar; they share one sign-in.
+
+While Oscar is connected, the **Integrations** page on [originshape.design](https://originshape.design) shows SolidCraft as **Running on this computer**, and the credits under the **Connect** button stay current.
+
+> **Important:** If you upgrade Oscar later with `uv tool upgrade oscar-solidcraft`, restart or reconnect **Oscar** in SolidCraft after upgrading.
+
 ### 2. Install from a cloned repository (for development)
 
 If you need to work with the source code instead of installing the published package, clone the GitHub repository.
@@ -191,25 +243,6 @@ Restart or reconnect Oscar in SolidCraft after updating.
 
 ---
 
-## Add it to SolidCraft
-
-For users who installed Oscar from PyPI using `uv tool install oscar-solidcraft` or installed it as a tool from a cloned repository:
-
-1. Open **Preferences → AI → Add agent → Custom command**, and enter `oscar-solidcraft`.
-2. Press **Test**. Before you have signed in it reports `"Sign-in needed"`; that is expected.
-3. Open the **Assistant** panel, pick **Oscar** and press **Connect**.
-4. Press **Sign in with OriginShape**. Your browser opens on `originshape.design`; approve there, and the panel is ready. The line under the **Connect** button then shows `you@example.com · 42.5 credits`.
-
-For an editable installation, use the full path to `.venv\Scripts\oscar-solidcraft.exe` as the Custom command instead.
-
-> **No browser on this computer?** Choose **OriginShape with a code** instead: SolidCraft shows a command to copy. Run it (`oscar-solidcraft login --device`) in a terminal, enter the code it prints on any device, then press **I've signed in: connect again**.
-
-Pick **Origin1** or **Origin1 Super** in the panel's model menu. Each design tab runs its own Oscar; they share one sign-in.
-
-While Oscar is connected, the **Integrations** page on `originshape.design` shows SolidCraft as **Running on this computer**, and the credits under the Connect button stay current.
-
----
-
 ## Commands
 
 | Command | What it does |
@@ -233,18 +266,7 @@ You can also sign Oscar out from the website: **Settings → Devices**, then rev
 | `OSCAR_API_URL` | `https://app.originshape.design` | The OriginShape server (wins over `login --api-url`). Any other server is named in the line under SolidCraft's Connect button. |
 | `ORIGINSHAPE_HOME` | `~/.originshape` | Oscar keeps its files in `$ORIGINSHAPE_HOME/oscar-solidcraft/`. |
 | `OSCAR_CREDENTIAL_STORE` | `auto` | Where the sign-in is kept: `auto` (the system keychain, else a file), `keychain`, `file` or `memory`. |
-| `OSCAR_CREDENTIAL_FILE` | `$ORIGINSHAPE_HOME/oscar-solidcraft/credentials.json` | The file used by `file` (and by `auto` without a keychain). |
-| `OSCAR_LOG_LEVEL` | `info` | `debug`, `info`, `warning` or `error`. |
-| `BROWSER` | the system's | The command that opens the sign-in page (`%s` is replaced by the address). |
-| `OSCAR_DOCTRINE` | `on` | `off` removes Oscar's built-in instructions block from the system prompt (baseline runs); any other value is ignored. |
-| `OSCAR_DOCTRINE_FILE` | the built-in text | A path to a file that replaces the built-in instructions block. Read once per run; a missing or unreadable file leaves Oscar without the block (a warning is logged). |
-| `OSCAR_MCP_ALL_TOOLS` | `on` | `off`, `0`, `false` or `no` stops Oscar from turning SolidCraft's all-tools switch on for the tool server it starts, leaving that server's default (the eight core tools). A `SOLIDCRAFT_MCP_ALL_TOOLS` value set by SolidCraft or by you always wins over Oscar's default. |
-
----
-
-## Files
-
-Everything lives in `$ORIGINSHAPE_HOME/oscar-solidcraft/`, a folder only you can read:
+| `OSCAR_CREDENTIAL_FILE` | `$ORIGINSHAPE_HOME/oscar-solidcraft/credentials.json` \vert{} The file used by `file` (and by `auto` without a keychain). \vert{} \vert{} `OSCAR_LOG_LEVEL` \vert{} `info` \vert{} `debug`, `info`, `warning` or `error`. \vert{} \vert{} `BROWSER` \vert{} the system's \vert{} The command that opens the sign-in page (`\%s` is replaced by the address). \vert{} \vert{} `OSCAR_DOCTRINE` \vert{} `on` \vert{} `off` removes Oscar's built-in instructions block from the system prompt (baseline runs); any other value is ignored. \vert{} \vert{} `OSCAR_DOCTRINE_FILE` \vert{} the built-in text \vert{} A path to a file that replaces the built-in instructions block. Read once per run; a missing or unreadable file leaves Oscar without the block (a warning is logged). \vert{} \vert{} `OSCAR_MCP_ALL_TOOLS` \vert{} `on` \vert{} `off`, `0`, `false` or `no` stops Oscar from turning SolidCraft's all-tools switch on for the tool server it starts, leaving that server's default (the eight core tools). A `SOLIDCRAFT_MCP_ALL_TOOLS` value set by SolidCraft or by you always wins over Oscar's default. \vert{}  ---  ## Files  Everything lives in `$ORIGINSHAPE_HOME/oscar-solidcraft/`, a folder only you can read:
 
 - `signed-in.json`: the server and the time you signed in (never a secret, no email), so SolidCraft can show `"login found"`.
 - `credentials.json`: the sign-in, only when no system keychain could be used (readable by you only).
