@@ -29,7 +29,7 @@ ME_EXAMPLE = {
               "download": "http://localhost:3210/download"},
     "plugin": {"latest_version": "9.9.0", "min_version": "9.0.0"},   # FreeCAD's: never read here
     "client": {"id": "oscar-solidcraft", "name": "Oscar for SolidCraft", "app_name": "SolidCraft",
-               "latest_version": "0.1.0", "min_version": "0.1.0", "download_url": "http://localhost:3210/download"},
+               "latest_version": "0.1.1", "min_version": "0.1.1", "download_url": "http://localhost:3210/download"},
 }
 
 
@@ -428,7 +428,7 @@ class AccountParsingTest(unittest.TestCase):
         self.assertEqual(snap.link_billing, "http://localhost:3210/billing")
         self.assertEqual(snap.links["waitlist"], "http://localhost:3210/waitlist")
         self.assertEqual((snap.client_id, snap.client_latest_version, snap.client_min_version),
-                         ("oscar-solidcraft", "0.1.0", "0.1.0"))
+                         ("oscar-solidcraft", "0.1.1", "0.1.1"))
         self.assertEqual(snap.client_download_url, "http://localhost:3210/download")
         self.assertEqual(snap.fetched_at, 123.0)
         self.assertTrue(snap.approved)
@@ -501,7 +501,7 @@ class ClientVersionTest(unittest.TestCase):
 
     def test_the_freecad_plugin_numbers_never_gate_this_program(self):
         parsed = account.parse_me({**ME_EXAMPLE, "client": {}})   # an older server: no client block
-        self.assertEqual(account.client_update(parsed, "0.1.0"), "", "plugin 9.0.0 must not read as required")
+        self.assertEqual(account.client_update(parsed, "0.1.1"), "", "plugin 9.0.0 must not read as required")
 
     def test_a_version_older_than_the_minimum_is_refused_with_a_message(self):
         versions = self.versions("0.4.0", "0.3.0")
