@@ -295,7 +295,7 @@ class TurnTest(unittest.TestCase):
         self.assertEqual(system[0], {"type": "text", "text": "SolidCraft's note"})
         self.assertTrue(system[1]["text"].startswith("# How Oscar works as a SolidCraft assistant"),
                         "the doctrine sits with the instructions, before the context line")
-        self.assertRegex(system[-1]["text"], r"^Context: SolidCraft 0\.26\.0, through Oscar for SolidCraft 0\.1\.0, "
+        self.assertRegex(system[-1]["text"], r"^Context: SolidCraft 0\.26\.0, through Oscar for SolidCraft 0\.1\.1, "
                                              r"on .+\. This chat started on \d{4}-\d{2}-\d{2}\.$")
         self.assertEqual(system[-1]["cache_control"], {"type": "ephemeral"})
 

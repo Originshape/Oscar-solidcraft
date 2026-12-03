@@ -2,6 +2,8 @@
 
 **Oscar from OriginShape, in SolidCraft's Assistant panel.**
 
+**Current release: 0.1.1**
+
 `oscar-solidcraft` is a small program that SolidCraft runs as an Agent Client Protocol (ACP) agent. It signs you in to your OriginShape account in the browser, sends your messages to OriginShape's model service (which bills your OriginShape credits), and builds the design with SolidCraft's own tools (`batch`, `execute`, `measure`, `screenshot`, …). Oscar's CAD know-how lives on OriginShape's server, so Oscar gets better with a server update; this program only connects the pieces.
 
 ## Requirements

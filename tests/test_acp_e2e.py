@@ -94,7 +94,7 @@ class FullFlowTest(AgentCase):
         agent = self.agent()
         init = agent.initialize()["result"]
         self.assertEqual(init["protocolVersion"], 1)
-        self.assertEqual(init["agentInfo"], {"name": "oscar-solidcraft", "title": "Oscar", "version": "0.1.0"})
+        self.assertEqual(init["agentInfo"], {"name": "oscar-solidcraft", "title": "Oscar", "version": "0.1.1"})
         self.assertEqual(init["agentCapabilities"]["promptCapabilities"],
                          {"image": True, "audio": False, "embeddedContext": True})
         self.assertEqual([m["id"] for m in init["authMethods"]], ["originshape", "originshape-device"])
@@ -183,7 +183,7 @@ class FullFlowTest(AgentCase):
         self.assertTrue(system[1]["text"].startswith('Instructions from the MCP server "solidcraft-app":\nFake'))
         self.assertTrue(system[2]["text"].startswith("# How Oscar works as a SolidCraft assistant"),
                         "the doctrine ships with the program")
-        self.assertTrue(system[3]["text"].startswith("Context: SolidCraft 0.26.0, through Oscar for SolidCraft 0.1.0"))
+        self.assertTrue(system[3]["text"].startswith("Context: SolidCraft 0.26.0, through Oscar for SolidCraft 0.1.1"))
         self.assertEqual([("cache_control" in b) for b in system], [False, False, False, True])
         names = [t["name"] for t in first_request["tools"]]
         self.assertNotIn("crash_reports", names)
@@ -203,7 +203,7 @@ class FullFlowTest(AgentCase):
         seen = self.fake.gateway_seen[0]
         self.assertEqual([b["text"] for b in seen["system"][:2]], [GUARD_TEXT, APP_PROMPT_TEXT])
         headers = self.fake.gateway_requests[0].headers
-        self.assertEqual(headers["x-oscar-client"], "oscar-solidcraft/0.1.0+solidcraft-0.26.0")
+        self.assertEqual(headers["x-oscar-client"], "oscar-solidcraft/0.1.1+solidcraft-0.26.0")
         self.assertEqual(headers["x-oscar-session"], sid)
         self.assertRegex(headers["x-oscar-project"], r"^[0-9a-f]{32}$")
 
@@ -335,7 +335,7 @@ class ErrorTest(AgentCase):
                        and m["params"]["authStatus"]["label"].endswith("· update required" + self.on))
         error = self.prompt(agent, sid)["error"]
         self.assertEqual((error["code"], error["message"]),
-                         (426, "This version of Oscar for SolidCraft (0.1.0) is too old. Update it: "
+                         (426, "This version of Oscar for SolidCraft (0.1.1) is too old. Update it: "
                                "uv tool upgrade oscar-solidcraft"))
 
     def test_tools_that_fail_to_start(self):
@@ -440,7 +440,7 @@ class ProcessTest(AgentCase):
         out = subprocess.run([sys.executable, "-m", "oscar_solidcraft", "--version"], capture_output=True, text=True,
                              env={**self.env, "OSCAR_API_URL": "http://127.0.0.1:9"}, timeout=10)
         self.assertLess(time.monotonic() - start, 1.0)
-        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "oscar-solidcraft 0.1.0\n", ""))
+        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "oscar-solidcraft 0.1.1\n", ""))
         self.assertEqual(self.fake.calls, [])
 
     def test_sigterm_ends_it_with_its_tool_servers(self):
