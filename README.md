@@ -17,6 +17,13 @@
 
 ## Install
 
+Watch the installation walkthrough below or follow the step-by-step instructions:
+
+
+
+https://github.com/user-attachments/assets/c27d367f-507a-45bd-bc19-3471db1315a6
+
+
 Before installing Oscar, make sure `uv` is available. For most users, installing the published package from PyPI is the recommended method. Use the cloned-repository instructions only for development or when you specifically need to work with the source code.
 
 ### Step 1 — Check and install `uv`
@@ -266,7 +273,18 @@ You can also sign Oscar out from the website: **Settings → Devices**, then rev
 | `OSCAR_API_URL` | `https://app.originshape.design` | The OriginShape server (wins over `login --api-url`). Any other server is named in the line under SolidCraft's Connect button. |
 | `ORIGINSHAPE_HOME` | `~/.originshape` | Oscar keeps its files in `$ORIGINSHAPE_HOME/oscar-solidcraft/`. |
 | `OSCAR_CREDENTIAL_STORE` | `auto` | Where the sign-in is kept: `auto` (the system keychain, else a file), `keychain`, `file` or `memory`. |
-| `OSCAR_CREDENTIAL_FILE` | `$ORIGINSHAPE_HOME/oscar-solidcraft/credentials.json` \vert{} The file used by `file` (and by `auto` without a keychain). \vert{} \vert{} `OSCAR_LOG_LEVEL` \vert{} `info` \vert{} `debug`, `info`, `warning` or `error`. \vert{} \vert{} `BROWSER` \vert{} the system's \vert{} The command that opens the sign-in page (`\%s` is replaced by the address). \vert{} \vert{} `OSCAR_DOCTRINE` \vert{} `on` \vert{} `off` removes Oscar's built-in instructions block from the system prompt (baseline runs); any other value is ignored. \vert{} \vert{} `OSCAR_DOCTRINE_FILE` \vert{} the built-in text \vert{} A path to a file that replaces the built-in instructions block. Read once per run; a missing or unreadable file leaves Oscar without the block (a warning is logged). \vert{} \vert{} `OSCAR_MCP_ALL_TOOLS` \vert{} `on` \vert{} `off`, `0`, `false` or `no` stops Oscar from turning SolidCraft's all-tools switch on for the tool server it starts, leaving that server's default (the eight core tools). A `SOLIDCRAFT_MCP_ALL_TOOLS` value set by SolidCraft or by you always wins over Oscar's default. \vert{}  ---  ## Files  Everything lives in `$ORIGINSHAPE_HOME/oscar-solidcraft/`, a folder only you can read:
+| `OSCAR_CREDENTIAL_FILE` | `$ORIGINSHAPE_HOME/oscar-solidcraft/credentials.json` | The file used by `file` (and by `auto` without a keychain). |
+| `OSCAR_LOG_LEVEL` | `info` | `debug`, `info`, `warning` or `error`. |
+| `BROWSER` | the system's | The command that opens the sign-in page (`%s` is replaced by the address). |
+| `OSCAR_DOCTRINE` | `on` | `off` removes Oscar's built-in instructions block from the system prompt (baseline runs); any other value is ignored. |
+| `OSCAR_DOCTRINE_FILE` | the built-in text | A path to a file that replaces the built-in instructions block. Read once per run; a missing or unreadable file leaves Oscar without the block (a warning is logged). |
+| `OSCAR_MCP_ALL_TOOLS` | `on` | `off`, `0`, `false` or `no` stops Oscar from turning SolidCraft's all-tools switch on for the tool server it starts, leaving that server's default (the eight core tools). A `SOLIDCRAFT_MCP_ALL_TOOLS` value set by SolidCraft or by you always wins over Oscar's default. |
+
+---
+
+## Files
+
+Everything lives in `$ORIGINSHAPE_HOME/oscar-solidcraft/`, a folder only you can read:
 
 - `signed-in.json`: the server and the time you signed in (never a secret, no email), so SolidCraft can show `"login found"`.
 - `credentials.json`: the sign-in, only when no system keychain could be used (readable by you only).
