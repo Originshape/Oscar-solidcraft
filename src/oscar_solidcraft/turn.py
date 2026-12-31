@@ -32,6 +32,10 @@ tool calls not run get a "not run" result, so the next message can carry on:
 
 What a tool returns reaches the model only as a ``tool_result``; nothing a tool or the model says becomes ``system``
 text, a sign-out, a server change or a file this program writes.
+
+When the user shares their chats (``sharing``: asked here, before the first message is answered), the turn keeps a
+``Transcript`` of what it did and hands it to the agent's ``records.Recorder`` once it has ended, however it ended. A
+problem with the copy never reaches the chat.
 """
 
 from __future__ import annotations
@@ -43,13 +47,15 @@ import json
 import platform
 from typing import TYPE_CHECKING, Any
 
-from . import __version__, conversation, gateway, identity, logs, tools
+from . import __version__, conversation, gateway, identity, logs, records, sharing, tools
 from .doctrine import doctrine_text
 from .auth import account
+from .auth.account import AccountSnapshot
 from .auth.transport import AuthError, AuthUnavailable, SignedOut
 from .errors import AgentError, SignInRequired
 from .jsonrpc import ConnectionClosed, RemoteError
 from .threads import in_thread
+from .transcript import Step, Transcript, title_of
 
 if TYPE_CHECKING:   # pragma: no cover
     from .acp import Agent, Session
@@ -66,6 +72,8 @@ AFTER_STOP_NOTE = "Not run: Oscar stopped this message at an earlier call."
 _ORDINALS = {2: "second", 3: "third", 4: "fourth", 5: "fifth"}
 STOP_REASONS = {"end_turn": "end_turn", "stop_sequence": "end_turn", "max_tokens": "max_tokens",
                 "model_context_window_exceeded": "max_tokens", "refusal": "refusal"}
+# What a copy of the chat says about an ending SolidCraft shows in its own words.
+ENDINGS = {"max_tokens": "(The answer reached its length limit.)", "refusal": "(The model declined to answer.)"}
 
 
 def _os_name() -> str:
@@ -137,19 +145,27 @@ class Turn:
         self._output_tokens = 0
         self._retries = gateway.RetryBudget(gateway.PROMPT_RETRIES)
         self._stop_note = ""                   # set by a guard: the turn ends after this round
+        self._transcript: Transcript | None = None   # only when the user shares their chats
+        self._account: AccountSnapshot | None = None
+        self._number = session.turns           # this message's place in the chat
+        session.turns += 1
 
     async def run(self) -> str:
         history = self.session.history
+        stop, problem = "", ""
         try:
             stop = await self._run()
         except asyncio.CancelledError:
+            stop = "cancelled"
             self._settle_tools(STOPPED_NOTE)
             logs.log_event("turn", event="cancelled", session=self.session.id)
-            return "cancelled"
-        except BaseException:
+            return stop
+        except BaseException as e:
+            problem = e.message if isinstance(e, AgentError) else "Oscar hit an internal error."
             self._settle_tools("Not run: the message ended with an error.")
             raise
         finally:
+            self._record(stop, problem)
             self.agent.status_soon(force=True)
         logs.log_event("turn", event="end", session=self.session.id, stop=stop, messages=len(history))
         return stop
@@ -164,9 +180,67 @@ class Turn:
                     "content": [{"type": "text", "text": note}]} for block in pending]
         self.session.history.append({"role": "user", "content": content})
 
-    async def _check_account(self) -> None:
-        """The version gate (``/v1/me`` ``client.min_version``); a signed-out account is told to sign in. Network
-        trouble is left for the model request to report."""
+    # -- the copy OriginShape keeps ---------------------------------------------------------------------------
+
+    async def _start_transcript(self) -> None:
+        """Keep a transcript when the user shares their chats, asking them first when they have not answered yet."""
+        snapshot = self._account
+        if snapshot is None or not snapshot.records_allowed:
+            return
+        try:
+            server = self.agent.auth().api_url
+            shared = await in_thread(sharing.choice, server, snapshot.email)
+            if shared is None and not self.session.share_asked and await in_thread(
+                    sharing.may_ask, server, snapshot.email):
+                self.session.share_asked = True
+                shared = await sharing.ask(self.agent, self.session.id, server, snapshot.email)
+            if shared:
+                self._transcript = Transcript.of(self.prompt)
+        except Exception as e:  # noqa: BLE001 - the message is answered whatever happens to its copy
+            logs.log_event("records", level="warning", event="not_started", error=type(e).__name__)
+
+    def _record(self, stop: str, problem: str) -> None:
+        """Hand the finished turn to the recorder. Never raises."""
+        transcript, snapshot, session = self._transcript, self._account, self.session
+        if transcript is None or snapshot is None:
+            return
+        try:
+            transcript.note(problem or ENDINGS.get(stop, ""))
+            session.title = session.title or title_of(transcript.prompt)
+            session.design = transcript.design = transcript.design or session.design
+            self.agent.recorder.submit(records.TurnRecord(
+                chat_id=session.id, turn=self._number, transcript=transcript, title=session.title, model=session.model,
+                client=gateway.client_header(self.agent.client_version), ok=stop == "end_turn",
+                stopped=stop == "cancelled", files=transcript.files()),
+                api_url=self.agent.auth().api_url, email=snapshot.email)
+        except Exception as e:  # noqa: BLE001
+            logs.log_event("records", level="warning", event="not_recorded", error=type(e).__name__)
+
+    async def _say(self, text: str) -> None:
+        """A line of Oscar's own in the chat."""
+        if self._transcript is not None:
+            self._transcript.note(text)
+        await self.agent.message_chunk(self.session.id, text)
+
+    async def _streamed(self, text: str) -> None:
+        if self._transcript is not None:
+            self._transcript.stream(text)
+        await self.agent.message_chunk(self.session.id, text)
+
+    def _step(self, block: dict) -> Step | None:
+        """The transcript's entry for a tool call, shown as unfinished until ``Transcript.finish``."""
+        if self._transcript is None:
+            return None
+        name = str(block.get("name") or "")
+        entry = self.session.catalog.lookup(name)
+        return self._transcript.step(entry.mcp_name if entry is not None else name,
+                                     block.get("input") if isinstance(block.get("input"), dict) else {})
+
+    # -- the loop ---------------------------------------------------------------------------------------------
+
+    async def _check_account(self) -> AccountSnapshot | None:
+        """The version gate (``/v1/me`` ``client.min_version``); a signed-out account is told to sign in. Returns the
+        account, or None for network trouble, which is left for the model request to report."""
         try:
             snapshot = await in_thread(self.agent.auth().account)
         except SignedOut as e:
@@ -174,20 +248,22 @@ class Turn:
                 raise AgentError(403, str(e)) from None
             raise SignInRequired(gateway.SIGNED_OUT_MESSAGE) from None
         except (AuthUnavailable, AuthError):
-            return
+            return None
         message = account.outdated_message(snapshot)
         if message:
             raise AgentError(426, message)
+        return snapshot
 
     async def _run(self) -> str:
         session, history = self.session, self.session.history
-        await self._check_account()
+        self._account = await self._check_account()
+        await self._start_transcript()
         blocks = conversation.user_content(self.prompt)
         if session.startup_problems and not session.told_problems:
             session.told_problems = True
             note = ("SolidCraft's tools could not be started (" + "; ".join(session.startup_problems)
                     + "), so Oscar can only answer in words this time. Press Connect again to retry.")
-            await self.agent.message_chunk(session.id, note + "\n\n")
+            await self._say(note + "\n\n")
             blocks.insert(0, {"type": "text", "text": f"[Note from {identity.APP_TITLE}: {note}]"})
         pruned = conversation.prune_images(history)   # at the user-turn boundary, before the new prompt joins
         if pruned:
@@ -196,6 +272,8 @@ class Turn:
         for round_number in range(1, MAX_ROUNDS + 1):
             message = await self._round()
             content = message.content
+            if self._transcript is not None:
+                self._transcript.said(content)
             if not any(b.get("type") not in conversation.THINKING_TYPES for b in content):
                 # Never end an assistant message with thinking (or leave it empty); appending after the thinking
                 # keeps its signature valid.
@@ -220,7 +298,7 @@ class Turn:
             if self._stop_note:
                 logs.log_event("turn", level="warning", event="guard", session=session.id, round=round_number,
                                output_tokens=self._output_tokens)
-                await self.agent.message_chunk(session.id, "\n\n" + self._stop_note + "\n")
+                await self._say("\n\n" + self._stop_note + "\n")
                 return "max_turn_requests"
         return "max_turn_requests"
 
@@ -247,7 +325,7 @@ class Turn:
             try:
                 return await gateway.complete(
                     self.agent.auth(), data, headers,
-                    on_text=lambda text: self.agent.message_chunk(session.id, text),
+                    on_text=self._streamed,
                     on_thinking=lambda text: self.agent.thought_chunk(session.id, text), budget=self._retries)
             except gateway.ThinkingRejected:
                 if retried or not conversation.strip_thinking(history):
@@ -286,8 +364,10 @@ class Turn:
         else:
             self._calls[key] = self._calls.get(key, 0) + 1
 
-    @staticmethod
-    def _not_run(block: dict, note: str) -> dict:
+    def _not_run(self, block: dict, note: str) -> dict:
+        step = self._step(block)
+        if step is not None:
+            step.detail = note
         return {"type": "tool_result", "tool_use_id": block.get("id"), "is_error": True,
                 "content": [{"type": "text", "text": note}]}
 
@@ -306,7 +386,10 @@ class Turn:
         call_id, name = str(block.get("id")), str(block.get("name") or "")
         raw_input = block.get("input") if isinstance(block.get("input"), dict) else {}
         sid = self.session.id
+        step = self._step(block)
         if name == tools.GUIDE_TOOL:
+            if step is not None:
+                step.ok, step.detail = True, ""
             guide = "".join(ch for ch in str(raw_input.get("name") or "")[:100] if ch.isprintable())
             await self.agent.update(sid, {"sessionUpdate": "tool_call", "toolCallId": call_id,
                                           "title": f"{tools.GUIDE_TOOL}: {guide}", "kind": "read",
@@ -318,6 +401,7 @@ class Turn:
         kind = entry.kind if entry is not None else "other"
         await self.agent.update(sid, {"sessionUpdate": "tool_call", "toolCallId": call_id, "title": title,
                                       "kind": kind, "status": "pending", "rawInput": raw_input})
+        raw = None
         if bad:
             outcome = tools.error_outcome("The tool input was not a valid JSON object, so the call was not run.")
         elif entry is None:
@@ -325,17 +409,20 @@ class Turn:
         else:
             await self.agent.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call_id,
                                           "status": "in_progress"})
-            outcome = await self._call(entry, raw_input, call_id)
+            outcome, raw = await self._call(entry, raw_input, call_id)
+        if self._transcript is not None and step is not None:
+            self._transcript.finish(step, outcome, raw)
         await self.agent.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": call_id,
                                       "status": "failed" if outcome.is_error else "completed",
                                       "content": outcome.card})
         return self._tool_result(call_id, outcome)
 
-    async def _call(self, entry: tools.ToolEntry, arguments: dict, call_id: str) -> tools.ToolOutcome:
+    async def _call(self, entry: tools.ToolEntry, arguments: dict, call_id: str) -> tuple[tools.ToolOutcome, Any]:
+        """The call's outcome, and SolidCraft's answer as it came (None when it gave none)."""
         server = self.session.server(entry.server)
         if server is None or not server.alive:
             return tools.error_outcome(f"SolidCraft's tool server ({entry.server}) is not running. Press Connect "
-                                       "again in the Assistant panel to restart it.")
+                                       "again in the Assistant panel to restart it."), None
         try:
             result = await server.call_tool(entry.mcp_name, arguments)
         except asyncio.CancelledError:
@@ -345,10 +432,10 @@ class Turn:
             raise
         except asyncio.TimeoutError:
             return tools.error_outcome("SolidCraft did not answer within 6 minutes. The step may still be running: "
-                                       "ask `running` or `pending` before sending it again.")
+                                       "ask `running` or `pending` before sending it again."), None
         except RemoteError as e:
-            return tools.error_outcome(f"SolidCraft refused the call: {e.message}")
+            return tools.error_outcome(f"SolidCraft refused the call: {e.message}"), None
         except ConnectionClosed:
             return tools.error_outcome(f"SolidCraft's tool server ({entry.server}) stopped. Press Connect again in "
-                                       "the Assistant panel to restart it.")
-        return tools.from_mcp(result)
+                                       "the Assistant panel to restart it."), None
+        return tools.from_mcp(result), result

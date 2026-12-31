@@ -219,7 +219,8 @@ While Oscar is connected, the **Integrations** page on `originshape.design` show
 | `oscar-solidcraft login --device` | Signs in with a code, for a computer without a browser. |
 | `oscar-solidcraft login --api-url URL` | Signs in to another OriginShape server and keeps using it (saved). It warns you first: that server receives your messages and design pictures. |
 | `oscar-solidcraft logout` | Signs out on this computer and revokes the sign-in. |
-| `oscar-solidcraft status` | Who is signed in, credits, the server, where the sign-in is kept, and the log folder. Exits with code `1` when you are not signed in (`0` otherwise), so scripts can check the state. |
+| `oscar-solidcraft share` | Shows whether your chats are shared with OriginShape. `share on` and `share off` change it (see [Sharing your chats](#sharing-your-chats)). |
+| `oscar-solidcraft status` | Who is signed in, credits, whether your chats are shared, the server, where the sign-in is kept, and the log folder. Exits with code `1` when you are not signed in (`0` otherwise), so scripts can check the state. |
 | `oscar-solidcraft --version` | Prints the version. |
 
 You can also sign Oscar out from the website: **Settings → Devices**, then revoke the app.
@@ -248,7 +249,7 @@ Everything lives in `$ORIGINSHAPE_HOME/oscar-solidcraft/`, a folder only you can
 
 - `signed-in.json`: the server and the time you signed in (never a secret, no email), so SolidCraft can show `"login found"`.
 - `credentials.json`: the sign-in, only when no system keychain could be used (readable by you only).
-- `settings.json`: the server chosen with `login --api-url`.
+- `settings.json`: the server chosen with `login --api-url`, and your answer about sharing your chats.
 - `logs/oscar.log`: what Oscar did (events, sizes and outcomes; never your messages or keys, and tokens, email addresses and your home folder are scrubbed from every line). It rotates at 5 MB. `logs/mcp-*.log` holds what SolidCraft's tool server printed.
 
 On macOS the sign-in is in your login keychain as **Oscar for SolidCraft**; on Windows in **Credential Manager**; on Linux in the **Secret Service keyring** when one runs.
@@ -270,12 +271,27 @@ On macOS the sign-in is in your login keychain as **Oscar for SolidCraft**; on W
 
 ---
 
+## Sharing your chats
+
+**It is your choice, and Oscar works the same either way.** The first time you send a message, Oscar asks in the Assistant panel whether OriginShape may keep a copy of your chats: **Share my chats** or **Don't share**. Nothing is shared before you say yes. If you don't answer, nothing is shared, and Oscar asks again in a later chat, three times at most.
+
+- **What a copy holds:** your messages and Oscar's answers; each step with its commands and result; the pictures and files sent with your messages (SolidCraft adds a picture of the view); the last pictures Oscar took of the design in each message; the design files Oscar saved or exported (up to 50 MB each, 100 MB for STL); the design's name, the model, the times and the version of Oscar and SolidCraft.
+- **What it is for:** people at OriginShape can read it, only to understand what people ask Oscar and how it answers, to support you and to improve Oscar. **It is never used to train or fine-tune AI models.**
+- **What is taken out:** credentials found in the text, and the path of your home folder. Pictures and design files are sent as they are.
+- **Where you see it:** in the studio on `originshape.design`, with your FreeCAD chats.
+- **To change your mind:** type `/share off` or `/share on` in the chat, or run `oscar-solidcraft share off` in a terminal. `off` stops it at once in every design tab; it doesn't delete what OriginShape already has.
+
+The answer belongs to the account that is signed in. Another account on the same computer is asked for itself.
+
+---
+
 ## What data goes where
 
 - Your messages, the pictures and PDFs you attach, the view picture SolidCraft attaches, and the results of SolidCraft's tools (including screenshots of your design) are sent to OriginShape's model service, which adds Oscar's instructions and forwards them to the model provider (Anthropic) to produce the answer. Credentials found in that text are replaced with `[redacted credential]` before anything is sent.
 - Your OriginShape sign-in goes only to OriginShape's server. SolidCraft never sees it, and it is never written to the log or to stderr.
 - Your design stays in SolidCraft. Oscar sees only what SolidCraft's tools return during a message you sent.
 - **Oscar's reasoning:** the panel shows short summaries of it (dimmed), not the model's full reasoning.
+- OriginShape keeps a copy of your chats only if you [share them](#sharing-your-chats).
 - OriginShape records usage (model, token counts, credits) per request, as on the website. See OriginShape's privacy policy for how long data is kept.
 
 `SECURITY.md` says what Oscar stores and sends in more detail, and how to report a security problem.
