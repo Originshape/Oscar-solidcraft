@@ -3,12 +3,20 @@ the files SolidCraft itself says it wrote."""
 
 import base64
 import json
+import os
 import unittest
 
 from oscar_solidcraft import tools
 from oscar_solidcraft.transcript import (LINE_CHARS, MAX_PICTURES, Transcript, design_name, layout, message_parts,
                                          step_script, step_title, title_of, written_files)
 from support.fake_mcp import PNG_2X2
+
+
+WORK = os.path.abspath(os.sep + "w")   # a full path on Windows too, where it needs its drive
+
+
+def full(name: str) -> str:
+    return os.path.join(WORK, name)
 
 
 def answer(value, **extra) -> dict:
@@ -68,16 +76,17 @@ class ResultTest(unittest.TestCase):
             self.assertEqual(step.detail[:200], detail[:200])
 
     def test_files_solidcraft_wrote(self):
-        saved = {"bytes": 29331, "name": "plate", "path": "/w/plate.sc"}
-        self.assertEqual(written_files(answer(saved)), ["/w/plate.sc"])
-        self.assertEqual(written_files(answer({"ok": True, "results": [
-            {"bytes": 9669, "format": "Step", "path": "/w/plate.step"}, saved]})), ["/w/plate.step", "/w/plate.sc"])
-        self.assertEqual(written_files({"structuredContent": saved}), ["/w/plate.sc"])
+        saved = {"bytes": 29331, "name": "plate", "path": full("plate.sc")}
+        self.assertEqual(written_files(answer(saved)), [full("plate.sc")])
+        exported = {"bytes": 9669, "format": "Step", "path": full("plate.step")}
+        self.assertEqual(written_files(answer({"ok": True, "results": [exported, saved]})),
+                         [full("plate.step"), full("plate.sc")])
+        self.assertEqual(written_files({"structuredContent": saved}), [full("plate.sc")])
 
     def test_a_path_alone_is_not_a_file_written(self):
-        for value in ({"path": "/w/opened.step", "features": 1}, {"path": None, "bytes": 5},
-                      {"path": "rel.sc", "bytes": 5}, {"path": "/w/a.sc", "bytes": True},
-                      {"path": "/w/a.sc", "bytes": "9"}, "text", 3):
+        for value in ({"path": full("opened.step"), "features": 1}, {"path": None, "bytes": 5},
+                      {"path": "rel.sc", "bytes": 5}, {"path": full("a.sc"), "bytes": True},
+                      {"path": full("a.sc"), "bytes": "9"}, "text", 3):
             self.assertEqual(written_files(answer(value)), [], value)
         self.assertEqual(written_files({"content": [{"type": "text", "text": "/w/plate.sc 29331 bytes"}]}), [])
         self.assertEqual(written_files(None), [])
@@ -85,9 +94,9 @@ class ResultTest(unittest.TestCase):
     def test_the_design_name(self):
         self.assertEqual(design_name(answer({"name": "Bracket", "revision": 3, "timeline": []})), "Bracket")
         self.assertEqual(design_name(answer({"name": "Untitled", "revision": 1})), "")
-        self.assertEqual(design_name(answer({"results": [{"name": "Plate", "feature": 1},
-                                                         {"name": "bracket", "path": "/w/bracket.sc", "bytes": 1}]})),
-                         "bracket", "a feature's name is not the design's")
+        saved = {"name": "bracket", "path": full("bracket.sc"), "bytes": 1}
+        self.assertEqual(design_name(answer({"results": [{"name": "Plate", "feature": 1}, saved]})), "bracket",
+                         "a feature's name is not the design's")
 
 
 class MessageTest(unittest.TestCase):
@@ -128,9 +137,9 @@ class TranscriptTest(unittest.TestCase):
 
     def test_steps_files_and_pictures(self):
         t = Transcript.of([{"type": "text", "text": "go"}])
-        saved = answer({"bytes": 5, "name": "plate", "path": "/w/plate.sc"})
+        saved = answer({"bytes": 5, "name": "plate", "path": full("plate.sc")})
         t.finish(t.step("save", {}), tools.from_mcp(saved), saved)
-        failed = answer({"bytes": 5, "path": "/w/other.sc"}, isError=True)
+        failed = answer({"bytes": 5, "path": full("other.sc")}, isError=True)
         t.finish(t.step("save", {}), tools.from_mcp(failed), failed)
         for _ in range(MAX_PICTURES + 2):
             shot = {"content": [{"type": "image", "mimeType": "image/png", "data": PNG_2X2}]}
@@ -141,4 +150,4 @@ class TranscriptTest(unittest.TestCase):
         self.assertEqual(t.design, "plate")
         self.assertEqual([(f.name, f.path) for f in t.files()],
                          [*((f"oscar-view-{n}.png", "") for n in range(1, MAX_PICTURES + 1)),
-                          ("plate.sc", "/w/plate.sc")])
+                          ("plate.sc", full("plate.sc"))])
