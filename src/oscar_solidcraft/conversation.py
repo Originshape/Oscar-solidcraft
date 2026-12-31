@@ -130,7 +130,7 @@ def _clip(text: Any, limit: int = MAX_NAME_CHARS) -> str:
     return value if len(value) <= limit else value[:limit] + "…"
 
 
-def _name_of(uri: str) -> str:
+def file_name(uri: str) -> str:
     try:
         return os.path.basename(unquote(urlsplit(uri).path)) or uri
     except ValueError:
@@ -180,18 +180,18 @@ def user_content(prompt: Any) -> list[dict]:
                     raise PromptTooLarge(f"A PDF in this message is too large to send ({size}; the limit is "
                                          f"{megabytes(MAX_PDF_BYTES)}). Attach a smaller one.")
                 if document is None:
-                    blocks.append({"type": "text", "text": f"[Attached file {_name_of(uri) or 'unnamed'} was left out: "
+                    blocks.append({"type": "text", "text": f"[Attached file {file_name(uri) or 'unnamed'} was left out: "
                                                            "it is not a readable PDF]"})
                     continue
                 if uri:
-                    document["title"] = _name_of(uri)[:200]
+                    document["title"] = file_name(uri)[:200]
                 blocks.append(document)
             elif isinstance(resource.get("text"), str):
                 header = f"[Attached file: {uri}]\n" if uri else ""
                 blocks.append({"type": "text", "text": header + context_guard.redact(resource["text"])})
             else:
                 kind_name = _clip(mime, 60) if isinstance(mime, str) and mime else "unknown type"
-                blocks.append({"type": "text", "text": f"[Attached file {_name_of(uri) or 'unnamed'} "
+                blocks.append({"type": "text", "text": f"[Attached file {file_name(uri) or 'unnamed'} "
                                                        f"({kind_name}) was left out: Oscar can't read it]"})
         elif kind == "resource_link":
             blocks.append({"type": "text", "text": f"[Attached: {_clip(item.get('name'))} {_clip(item.get('uri'))}]"})

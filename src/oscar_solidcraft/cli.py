@@ -3,9 +3,10 @@
 * No arguments: the ACP agent on stdin/stdout (what SolidCraft runs).
 * ``--version``: prints ``oscar-solidcraft <version>`` at once. SolidCraft gives a built-in agent's ``--version``
   3 s with no network, so this path imports nothing but the version.
-* ``login [--device] [--api-url URL]``, ``logout``, ``status``: for a person at a terminal (SolidCraft's "sign in with
-  a code" method tells the user to run ``login --device``). Signing in to a server that is not OriginShape's own
-  prints a warning first (``server_warning``): whoever runs it receives the messages, pictures and tool results.
+* ``login [--device] [--api-url URL]``, ``logout``, ``status``, ``share [on|off]``: for a person at a terminal
+  (SolidCraft's "sign in with a code" method tells the user to run ``login --device``). Signing in to a server that is
+  not OriginShape's own prints a warning first (``server_warning``): whoever runs it receives the messages, pictures
+  and tool results.
 """
 
 from __future__ import annotations
@@ -41,6 +42,8 @@ def _commands(args: list[str]) -> int:
     login.add_argument("--api-url", metavar="URL", help="use this OriginShape server from now on (saved)")
     commands.add_parser("logout", help="sign out of OriginShape")
     commands.add_parser("status", help="show who is signed in, credits and where the sign-in is kept")
+    share = commands.add_parser("share", help="share a copy of your chats with OriginShape, or stop")
+    share.add_argument("choice", nargs="?", choices=("on", "off"), help="without one: show the current choice")
     options = parser.parse_args(args)
     from . import status
 
@@ -52,6 +55,8 @@ def _commands(args: list[str]) -> int:
             return _logout()
         if options.command == "status":
             return _status()
+        if options.command == "share":
+            return _share(options.choice or "")
     except KeyboardInterrupt:
         print("\nCancelled.", file=sys.stderr)
         return 130
@@ -153,10 +158,36 @@ def _logout() -> int:
     return 0
 
 
+def _share(wanted: str) -> int:
+    from . import sharing
+    from .auth.session import get_session
+    from .auth.transport import AuthError
+
+    try:
+        auth = get_session()
+        email = auth.email if auth.has_session() else ""
+    except AuthError as e:
+        return _fail(str(e))
+    if not email:
+        return _fail("Sign in to OriginShape first: oscar-solidcraft login")
+    if wanted == "on":
+        print(sharing.NOTICE.replace("**", "").replace("`", ""))
+    snapshot = None
+    if wanted != "off":
+        try:
+            snapshot = auth.account()
+        except AuthError:   # offline: the choice is kept all the same
+            pass
+    print(sharing.run_command(wanted, auth.api_url, email,
+                              needs_terms=snapshot is not None and snapshot.needs_terms,
+                              app_url=snapshot.link_app if snapshot is not None else "").replace("`", ""))
+    return 0 if not wanted or sharing.shares(auth.api_url, email) == (wanted == "on") else 1
+
+
 def _status() -> int:
     import os
 
-    from . import identity, logs
+    from . import identity, logs, sharing
     from .auth import account, config, keystore
     from .auth.session import get_session
     from .auth.transport import AuthError, SignedOut
@@ -192,6 +223,9 @@ def _status() -> int:
                 rows.append(("Account", "suspended"))
             else:
                 rows.append(("Credits", format_credits(snapshot.credits_balance)))
+            rows.append(("Your chats", {True: "shared with OriginShape (stop: oscar-solidcraft share off)",
+                                        False: "not shared", None: "not shared (Oscar asks in the chat)"}
+                         [sharing.choice(server, snapshot.email)]))
             update = account.client_update(snapshot)
             if update:
                 rows.append(("Update", f"{snapshot.client_latest_version or 'a newer version'} "

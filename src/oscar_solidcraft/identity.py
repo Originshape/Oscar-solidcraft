@@ -59,7 +59,8 @@ def marker_path() -> str:
 
 
 def settings_path() -> str:
-    """``settings.json``: the server chosen with ``oscar-solidcraft login --api-url``."""
+    """``settings.json``: the server chosen with ``oscar-solidcraft login --api-url``, and each account's answer about
+    sharing its chats (``sharing``)."""
     return os.path.join(app_dir(), "settings.json")
 
 

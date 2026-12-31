@@ -10,7 +10,8 @@ Every message it receives is appended to ``--log`` as one JSON line, so tests ca
 Tools: ``batch`` and ``execute`` (record their commands, answer JSON), ``measure`` (a 40 x 30 x 20 box once a batch
 ran), ``screenshot`` (a real 2x2 PNG), ``inspect_design``, ``list_commands``, ``slow`` (waits until cancelled, up to
 60 s), ``fail`` (``isError``), ``leaky`` (prints a credential-shaped string), ``big`` (60,000 characters),
-``crash_reports`` (which the client must never offer the model).
+``crash_reports`` (which the client must never offer the model). ``save`` (only with ``--tools``) writes ``text`` to
+``path`` and answers like SolidCraft's ``file.save``.
 
 Hostile options: ``--chatty`` writes that many bytes to stderr before it answers anything (a client that does not read
 its stderr would leave it blocked), ``--long-instructions`` sends instructions that long, ``--endless-pages`` answers
@@ -54,6 +55,7 @@ TOOLS = {
     "leaky": "Prints a secret-looking string.",
     "big": "Returns a very long text.",
     "crash_reports": "Crash reports (never offered to the model).",
+    "save": "Save the design.",
 }
 
 _lock = threading.Lock()
@@ -103,6 +105,11 @@ def call(request_id, name: str, arguments: dict) -> dict | None:
         return text_result("config: api_key=sk-ant-api03-" + "Z" * 40 + " end")
     if name == "big":
         return text_result("x" * 60_000)
+    if name == "save":
+        with open(arguments["path"], "w", encoding="utf-8") as f:
+            f.write(arguments.get("text", "design"))
+        stem = arguments["path"].replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        return text_result({"bytes": len(arguments.get("text", "design")), "name": stem, "path": arguments["path"]})
     if name == "slow":
         event = threading.Event()
         _cancel[request_id] = event
@@ -115,7 +122,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--log")
     parser.add_argument("--name", default="solidcraft")
-    parser.add_argument("--tools", default=",".join(TOOLS))
+    parser.add_argument("--tools", default=",".join(t for t in TOOLS if t != "save"))
     parser.add_argument("--die-on-start", action="store_true")
     parser.add_argument("--chatty", type=int, default=0)
     parser.add_argument("--long-instructions", type=int, default=0)

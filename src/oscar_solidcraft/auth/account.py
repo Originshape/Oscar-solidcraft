@@ -8,6 +8,7 @@ FreeCAD plugin.
   snapshot (``AuthSession.account``). ``client_update(snapshot)`` compares this program with the server's
   ``latest_version`` / ``min_version``: an update is ``"available"``, or ``"required"`` (the server no
   longer works with this version; ``require_supported`` raises ``AuthError`` with code ``CLIENT_OUTDATED``).
+  ``consent`` says whether the account accepted the Terms in force: ``records_allowed``.
 * ``ModelCatalog``: parsed from ``GET /v1/models``. ``fetch_models()`` fetches and caches it per API URL; the
   session's model picker and the request's ``max_tokens`` read it, so a model the server adds works without a new
   release.
@@ -91,6 +92,8 @@ class AccountSnapshot:
     client_latest_version: str = ""
     client_min_version: str = ""
     client_download_url: str = ""
+    consent_known: bool = False      # the server sent ``consent``: False for one from before the Terms
+    terms_current: bool = False      # the account accepted the Terms in force
     fetched_at: float = 0.0
 
     @property
@@ -104,6 +107,16 @@ class AccountSnapshot:
     @property
     def suspended(self) -> bool:
         return self.status == "suspended"
+
+    @property
+    def needs_terms(self) -> bool:
+        """The account has not accepted the Terms in force."""
+        return self.consent_known and not self.terms_current
+
+    @property
+    def records_allowed(self) -> bool:
+        """The server takes chat records from this account: approved, and it accepted the Terms in force."""
+        return self.approved and self.consent_known and self.terms_current
 
     @property
     def out_of_credits(self) -> bool:
@@ -152,7 +165,8 @@ def parse_me(data: Any, *, fetched_at: float | None = None) -> AccountSnapshot:
     if not isinstance(data, dict) or not isinstance(data.get("user"), dict):
         raise AuthError("OriginShape sent an account answer Oscar cannot read.", code="bad_response")
     user = data["user"]
-    org, credits, links, client = (_section(data, k) for k in ("org", "credits", "links", "client"))
+    org, credits, links, client, consent = (_section(data, k)
+                                            for k in ("org", "credits", "links", "client", "consent"))
     return AccountSnapshot(
         status=_text(user.get("status"), 32).lower(),
         email=_text(user.get("email"), 320),
@@ -172,6 +186,8 @@ def parse_me(data: Any, *, fetched_at: float | None = None) -> AccountSnapshot:
         client_latest_version=_text(client.get("latest_version"), 32),
         client_min_version=_text(client.get("min_version"), 32),
         client_download_url=_link(client.get("download_url")),
+        consent_known=isinstance(data.get("consent"), dict),
+        terms_current=consent.get("terms_current") is True,
         fetched_at=time.time() if fetched_at is None else fetched_at,
     )
 

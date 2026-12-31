@@ -19,6 +19,7 @@ pending, skill_reference) must be there, ``crash_reports`` never reaches the mod
 import json
 import os
 import sys
+import time
 import unittest
 
 import pytest
@@ -95,6 +96,38 @@ class RealSolidCraftTest(AgentCase):
         self.assertEqual(found["measure"]["body_count"], 1)
         if not CORE_ONLY:
             self.assertIn("image", found["picture"], "SolidCraft's render reached the model as a picture")
+
+    @unittest.skipIf(CORE_ONLY, "the core tools have no save")
+    def test_a_shared_chat_holds_the_design_solidcraft_saved(self):
+        self.fake.set_account(terms=True)
+        agent: AcpProcess = self.agent()
+        agent.answers = "share"
+        self.sign_in(agent)
+        created = agent.new_session([{"name": "solidcraft-app", "command": CLI, "env": [],
+                                      "args": ["mcp", "--headless", "--allow-path", self.home]}], cwd=self.home)
+        sid = created["result"]["sessionId"]
+        design, step = os.path.join(self.home, "plate.sc"), os.path.join(self.home, "plate.step")
+        self.fake.gateway = [
+            sse_message([tool_use("batch", {"commands": [
+                {"command": "solid.box", "params": {"width": 40, "length": 30, "height": 10}},
+                {"command": "file.export_step", "params": {"path": step}}]})]),
+            sse_message([tool_use("save", {"path": design}), tool_use("inspect_design", {"measure": False}),
+                         tool_use("screenshot", {})]),
+            sse_message([text("Your plate is saved.")])]
+        answer = agent.request("session/prompt", {"sessionId": sid, "prompt": [
+            {"type": "text", "text": "Make a 40 x 30 x 10 mm plate and save it."}]}, timeout=180)
+        self.assertEqual(answer.get("result"), {"stopReason": "end_turn"}, answer)
+        deadline = time.monotonic() + 20
+        while len(self.fake.files) < 3 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        turn = self.fake.turns[(sid, 0)]
+        self.assertEqual([(s["title"], s["ok"]) for s in turn["steps"]], [
+            ("Run 2 commands: solid.box, file.export_step", True), ("Save the design", True),
+            ("Look at the design", True), ("Take a picture of the design", True)], turn["steps"])
+        self.assertEqual(turn["project"], "plate")
+        files = {f["name"]: f["data"] for f in self.fake.files}
+        self.assertEqual(sorted(files), ["oscar-view-1.png", "plate.sc", "plate.step"])
+        self.assertTrue(files["plate.step"].startswith(b"ISO-10303-21"))
 
 
 if __name__ == "__main__":
