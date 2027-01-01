@@ -16,6 +16,7 @@ Rules that shape this file:
 * -32000 means "sign in" to SolidCraft, and so does any message with "auth" in it (``errors``).
 * "New chat" reuses this process: many sessions, the oldest closed beyond ``MAX_SESSIONS``.
 * ``session/prompt`` is always answered, ``cancelled`` included: SolidCraft stays busy until it is.
+* ``/share on`` and ``/share off``, sent as a message, are answered here and never reach the model (``sharing``).
 * EOF on stdin or SIGTERM: turns are cancelled, MCP servers stopped, and the process exits within a second
   (SolidCraft kills the whole process group 1.2 s after closing stdin).
 * stderr stays quiet: SolidCraft shows its last lines to the user. A traceback (an uncaught exception in a thread or a
@@ -45,7 +46,7 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import __version__, browser, identity, logs, status
+from . import __version__, browser, identity, logs, sharing, status
 from .auth import account
 from .auth.account import AccountSnapshot, ModelCatalog, ModelInfo
 from .auth.loopback import LoopbackSignIn
@@ -55,6 +56,7 @@ from .auth.transport import (AccountSuspended, AuthError, AuthUnavailable, Signe
 from .errors import AgentError, InvalidParams, MethodNotFound, SignInRequired
 from .jsonrpc import Connection, StdioTransport, stdio_transport
 from .mcp import McpServer, McpServerSpec, McpStartError
+from .records import Recorder
 from .threads import in_thread
 from .tools import ToolCatalog
 from .turn import Turn
@@ -70,6 +72,7 @@ MAX_SESSIONS = 8
 MAX_MCP_SERVERS = 8                 # SolidCraft hands over one
 MAX_SYSTEM_APPEND = 32_000          # SolidCraft's note is a few hundred characters
 MAX_CLIENT_FIELD = 64
+SHUTDOWN_S = 0.8                    # for everything that ends with the process; SolidCraft kills it after 1.2 s
 # The website shows SolidCraft running while this client's sign-in was used in the last 3 minutes, and the server
 # records a use at most once a minute. Every 45 s, a use lands every 90 s, and one lost call still leaves one inside
 # those 3 minutes.
@@ -93,6 +96,10 @@ class Session:
     history: list[dict] = field(default_factory=list)
     context: str = ""   # the system prompt's context line, fixed at the first turn (``turn.system_blocks``)
     turn_task: asyncio.Task | None = None
+    turns: int = 0      # messages so far
+    title: str = ""     # the chat's title and the design's name, for the copy the user shares (``records``)
+    design: str = ""
+    share_asked: bool = False   # the question about sharing came up in this chat (``sharing``)
 
     def server(self, name: str) -> McpServer | None:
         return next((s for s in self.servers if s.name == name), None)
@@ -136,6 +143,7 @@ class Agent:
         self._sign_in_cancel: Any = None          # threading.Event of the running browser sign-in
         self._status_task: asyncio.Task | None = None
         self._label: str | None = None             # the last label sent
+        self.recorder = Recorder()
         self._stopping = asyncio.Event()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._handlers = {
@@ -426,6 +434,10 @@ class Agent:
         if session.turn_task is not None and not session.turn_task.done():   # never two turns on one history
             session.turn_task.cancel()
             await asyncio.gather(session.turn_task, return_exceptions=True)
+        share = sharing.command(params.get("prompt"))
+        if share is not None:
+            await self.message_chunk(session.id, await in_thread(self._share, share))
+            return {"stopReason": "end_turn"}
         task = asyncio.get_running_loop().create_task(Turn(self, session, params.get("prompt")).run())
         session.turn_task = task
         try:
@@ -434,6 +446,17 @@ class Agent:
             if session.turn_task is task:
                 session.turn_task = None
         return {"stopReason": stop}
+
+    def _share(self, wanted: str) -> str:
+        """``/share``, ``/share on`` and ``/share off`` (blocking: the account may be asked for)."""
+        auth = self.auth()
+        try:
+            snapshot = auth.account()
+        except AuthError:   # offline or signed out: the stored sign-in still says whose answer it is
+            snapshot = auth.cached_snapshot()
+        return sharing.run_command(wanted, auth.api_url, auth.email if auth.has_session() else "",
+                                   needs_terms=snapshot is not None and snapshot.needs_terms,
+                                   app_url=snapshot.link_app if snapshot is not None else "")
 
     def cancel(self, session_id: str) -> None:
         session = self.sessions.get(session_id)
@@ -491,13 +514,20 @@ class Agent:
                 task.cancel()
 
     async def shutdown(self) -> None:
-        """Cancel turns and the sign-in, stop every MCP server; bounded so the process ends within a second."""
+        """Cancel turns and the sign-in, stop every MCP server, send what is left of a shared chat; bounded so the
+        process ends within a second."""
         if self._sign_in_cancel is not None:
             self._sign_in_cancel.set()
         sessions = list(self.sessions.values())
         self.sessions.clear()
+        ends = asyncio.get_running_loop().time() + SHUTDOWN_S
+        running = [s.turn_task for s in sessions if s.turn_task is not None]
+        closing = asyncio.gather(*(s.close() for s in sessions), return_exceptions=True)
+        if running:   # each one hands its record over as it ends
+            await asyncio.wait(running, timeout=SHUTDOWN_S / 2)
+        await in_thread(self.recorder.close, max(0.0, ends - asyncio.get_running_loop().time()))
         try:
-            await asyncio.wait_for(asyncio.gather(*(s.close() for s in sessions), return_exceptions=True), 0.8)
+            await asyncio.wait_for(closing, max(0.05, ends - asyncio.get_running_loop().time()))
         except asyncio.TimeoutError:
             pass
         await self.conn.close()

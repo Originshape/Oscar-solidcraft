@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (2027-01-01)
+
+- **You can share your chats with OriginShape, and Oscar asks first.** With an account that has accepted the current
+  Terms, the first message in a chat brings up a question in the Assistant panel: **Share my chats** or **Don't share**.
+  Nothing is shared before you say yes, and Oscar answers your message either way. A shared chat is kept on OriginShape's
+  server: your messages and the answers, each step with its commands and result, the pictures and files sent with your
+  messages, the pictures Oscar took of the design, and the design files it saved or exported. People at OriginShape can
+  read it; it is used to understand what people ask Oscar, to support you and to improve Oscar, **never to train or
+  fine-tune AI models**. You find your shared chats in the studio on originshape.design.
+- `/share on` and `/share off` in the chat, or `oscar-solidcraft share on` and `share off` in a terminal, change the
+  answer at any time. `oscar-solidcraft status` shows it.
+- `README.md` and `SECURITY.md` say what a copy holds, what it leaves out and how it is sent.
+
 ## 0.1.1 (2026-12-03)
 
 - While a chat is open, Oscar checks in with OriginShape every 45 seconds (`GET /v1/me`), so the website's

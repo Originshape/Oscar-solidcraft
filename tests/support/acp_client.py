@@ -9,6 +9,10 @@ stderr goes to a file (``stderr_text()``), like the lines SolidCraft shows the u
         agent.notify("session/cancel", {...})
         agent.updates(session_id)                       # session/update notifications seen so far
         agent.labels()                                  # _auth/status_update labels seen so far
+
+``agent.answers`` is what the user picks when the agent asks something (``session/request_permission``): an option id,
+"cancelled", "wait" (never answered) or None (a SolidCraft that can't ask: -32601), after ``answer_after`` seconds.
+``agent.questions`` holds what was asked.
 """
 
 import itertools
@@ -36,6 +40,9 @@ class AcpProcess:
         self.messages: list[dict] = []
         self._ids = itertools.count(1)
         self._cond = threading.Condition()
+        self.answers: str | None = None
+        self.answer_after = 0.8
+        self.questions: list[dict] = []
         self.proc: subprocess.Popen | None = None
         self.stderr_path = os.path.join(env["ORIGINSHAPE_HOME"], f"agent-stderr-{time.monotonic_ns()}.txt")
 
@@ -56,10 +63,29 @@ class AcpProcess:
             with self._cond:
                 self.lines.append(line)
                 try:
-                    self.messages.append(json.loads(line))
+                    message = json.loads(line)
+                    self.messages.append(message)
+                    if isinstance(message, dict) and "method" in message and "id" in message:
+                        self.questions.append(message)
+                        threading.Thread(target=self._answer, args=(message,), daemon=True).start()
                 except ValueError:
                     pass
                 self._cond.notify_all()
+
+    def _answer(self, message: dict) -> None:
+        if self.answers == "wait":
+            return
+        reply: dict = {"jsonrpc": "2.0", "id": message["id"]}
+        if self.answers is None or message["method"] != "session/request_permission":
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        else:
+            time.sleep(self.answer_after)
+            reply["result"] = {"outcome": {"outcome": "cancelled"} if self.answers == "cancelled"
+                               else {"outcome": "selected", "optionId": self.answers}}
+        try:
+            self.send(reply)
+        except (OSError, ValueError, AttributeError):   # the agent is gone
+            pass
 
     def send(self, message: dict) -> None:
         self.proc.stdin.write((json.dumps(message) + "\n").encode())

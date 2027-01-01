@@ -250,10 +250,13 @@ def _read_capped(response: requests.Response) -> bytes | None:
 
 
 def request(method: str, url: str, *, timeout: TimeoutSpec = DEFAULT_TIMEOUT, headers: dict[str, str] | None = None,
-            data: dict[str, str] | None = None, json_body: Any = None) -> Reply:
-    """One HTTP exchange with the guarantees in the module docstring. Raises ``AuthUnavailable`` for a transport
-    failure and ``AuthError`` for an oversized answer; every HTTP status (including 4xx/5xx) is returned."""
+            data: dict[str, str] | bytes | None = None, json_body: Any = None) -> Reply:
+    """One HTTP exchange with the guarantees in the module docstring. ``data`` is a form (a dict) or raw bytes.
+    Raises ``AuthUnavailable`` for a transport failure and ``AuthError`` for an oversized answer; every HTTP status
+    (including 4xx/5xx) is returned."""
     hdrs = {"User-Agent": user_agent(), "Accept": "application/json"}
+    if isinstance(data, bytes):
+        hdrs["Content-Type"] = "application/octet-stream"
     hdrs.update(headers or {})
     failure = ""
     status, reply_headers, body = 0, {}, None

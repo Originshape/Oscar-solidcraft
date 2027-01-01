@@ -162,6 +162,10 @@ class AuthSession:
                 return self._access
         return ""
 
+    def ready(self) -> bool:
+        """A request can be sent now without renewing the sign-in first. No network."""
+        return bool(self._valid_token())
+
     def _set_access(self, tokens: TokenSet) -> None:
         """Under ``_state``: keep the access token. A very short lifetime renews at half-life, not at -60 s, so a
         server with a tiny TTL cannot cause a refresh per request."""
@@ -377,16 +381,16 @@ class AuthSession:
     # -- the account --------------------------------------------------------------------------------------
 
     def authorized_request(self, method: str, path: str, *, timeout: TimeoutSpec = ME_TIMEOUT,
-                           json_body: Any = None) -> Reply:
+                           json_body: Any = None, content: bytes | None = None) -> Reply:
         """``method {api_url}{path}`` with this session's bearer token. A 401 forgets the access token and retries
         once with a renewed one. A second 401, or a 401 for an API key, means the server no longer accepts this
         sign-in: it is forgotten (a newer sign-in made meanwhile is kept) and ``SignedOut`` raised. Any other status
-        is returned as it is."""
+        is returned as it is. ``content`` sends raw bytes instead of JSON."""
         if not path.startswith("/"):
             raise ValueError("path must start with '/'")
         url = self.api_url + path
         return self.with_bearer(lambda auth: (request(method, url, timeout=timeout, headers=auth,
-                                                      json_body=json_body), None))[0]
+                                                      json_body=json_body, data=content), None))[0]
 
     def with_bearer(self, send: Callable[[dict[str, str]], tuple[Reply, Any]]) -> tuple[Reply, Any]:
         """``send(headers)`` with this session's bearer token; it returns ``(reply, anything)`` (the gateway passes

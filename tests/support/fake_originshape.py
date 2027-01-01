@@ -40,6 +40,11 @@ ROUTES
   GET  /v1/me                                     ``me`` (the /v1/me shape, with the ``client`` block an OAuth token
                                                   gets) for a valid bearer, else 401 envelope
   GET  /v1/models                                 ``models`` (the /v1/models shape) for a valid bearer, else 401 envelope
+  PUT  /v1/freecad/chats/{chat}/turns/{n}         a turn of a shared chat -> ``turns[(chat, n)]`` (the body)
+  PUT  /v1/freecad/chats/{chat}/files?name=&kind=&turn=   a file of one -> ``files`` ({chat, name, kind, turn, data}).
+                                                  Both: 403 terms_required unless ``me`` says the Terms are accepted
+                                                  (``set_account(terms=True)``; the fake's ``me`` has no ``consent``
+                                                  before that, like a server from before the Terms)
   GET  /v1/plugin                                 ``plugin`` (latest / min version, download link): public, no bearer
   POST /v1/llm/anthropic/v1/messages              the gateway (below): the checks, then the scripted replies
   anything else                                   404 with the API's error envelope
@@ -428,7 +433,7 @@ def default_me(app: str) -> dict:
                   "download": app + "/download"},
         "plugin": {"latest_version": "9.9.0", "min_version": "9.0.0"},
         "client": {"id": CLIENT_ID, "name": "Oscar for SolidCraft", "app_name": "SolidCraft",
-                   "latest_version": "0.1.1", "min_version": "0.1.1", "download_url": app + "/download"},
+                   "latest_version": "0.2.0", "min_version": "0.2.0", "download_url": app + "/download"},
     }
 
 
@@ -492,11 +497,13 @@ class FakeOriginShape:
         self.gateway: list = []
         self.me: dict = {}
         self.models: dict = default_models()
-        self.plugin: dict = {"latest_version": "0.1.1", "min_version": "0.1.1", "download_url": ""}
+        self.plugin: dict = {"latest_version": "0.2.0", "min_version": "0.2.0", "download_url": ""}
         # state
         self.calls: list[RecordedCall] = []
         self.gateway_requests: list[RecordedCall] = []
         self.gateway_seen: list[dict] = []
+        self.turns: dict[tuple[str, int], dict] = {}
+        self.files: list[dict] = []
         self.counts: collections.Counter = collections.Counter()
         self.grants: dict[str, Grant] = {}
         self.devices: dict[str, Device] = {}
@@ -581,7 +588,7 @@ class FakeOriginShape:
 
     def set_account(self, *, status: str | None = None, email: str | None = None, balance: float | None = None,
                     available: float | None = None, low: bool | None = None, plan: str | None = None,
-                    plan_name: str | None = None) -> None:
+                    plan_name: str | None = None, terms: bool | None = None) -> None:
         """Edit the usual /v1/me fields (``available`` follows ``balance`` unless given)."""
         with self.lock:
             if status is not None:
@@ -599,6 +606,9 @@ class FakeOriginShape:
                 self.me["org"]["plan"] = plan
             if plan_name is not None:
                 self.me["org"]["plan_name"] = plan_name
+            if terms is not None:
+                self.me["consent"] = {"terms_version": "2026-11-01" if terms else None, "terms_accepted_at": None,
+                                      "terms_current": terms, "marketing_emails": False}
 
     def set_client(self, *, latest: str | None = None, minimum: str | None = None) -> None:
         """Edit the ``client`` block of /v1/me (this program's latest and minimum versions)."""
@@ -1114,7 +1124,36 @@ class FakeOriginShape:
     def route_for(self, method: str, path: str) -> str | None:
         """The route of a path that ``ROUTES`` can't name exactly (one with an id in it); a subclass adds them
         (``fake_workspace.FakeWorkspace``). None: 404."""
+        if method == "PUT" and re.fullmatch(r"/v1/freecad/chats/[A-Za-z0-9._:-]+/turns/\d+", path):
+            return "route_record_turn"
+        if method == "PUT" and re.fullmatch(r"/v1/freecad/chats/[A-Za-z0-9._:-]+/files", path):
+            return "route_record_file"
         return None
+
+    def _record_refusal(self, call: RecordedCall) -> tuple | None:
+        if not self._bearer(call.headers):
+            return self._unauthorized()
+        if not self.me.get("consent", {}).get("terms_current"):
+            return self._json(403, envelope("terms_required", "Accept the Terms and the Privacy Policy to continue."))
+        return None
+
+    def route_record_turn(self, call: RecordedCall) -> tuple:
+        self.counts["record_turn"] += 1
+        refusal = self._record_refusal(call)
+        if refusal is not None:
+            return refusal
+        chat, turn = call.path.split("/")[4], int(call.path.split("/")[6])
+        self.turns[(chat, turn)] = call.json
+        return self._json(200, {"ok": True})
+
+    def route_record_file(self, call: RecordedCall) -> tuple:
+        self.counts["record_file"] += 1
+        refusal = self._record_refusal(call)
+        if refusal is not None:
+            return refusal
+        self.files.append({"chat": call.path.split("/")[4], "name": call.query["name"], "kind": call.query["kind"],
+                           "turn": int(call.query["turn"]), "data": call.raw})
+        return self._json(201, {"id": secrets.token_hex(8), "size": len(call.raw)})
 
     ROUTES = {
         ("GET", "/.well-known/oauth-authorization-server"): "route_discovery",

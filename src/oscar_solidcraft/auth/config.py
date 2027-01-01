@@ -23,6 +23,7 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Callable
 from urllib.parse import SplitResult, urlsplit, urlunsplit
 
 from .. import fsretry as _fsretry
@@ -37,7 +38,7 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 _HOST_NAME = re.compile(r"[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?)*\.?")
 
 
-def _settings() -> dict:
+def settings() -> dict:
     """``settings.json`` as a dict; ``{}`` when it is missing or unreadable (never an error: it only holds choices)."""
     try:
         with open(identity.settings_path(), encoding="utf-8") as f:
@@ -48,19 +49,14 @@ def _settings() -> dict:
 
 
 def saved_server() -> str:
-    value = _settings().get(SETTING_SERVER)
+    value = settings().get(SETTING_SERVER)
     return value.strip() if isinstance(value, str) else ""
 
 
-def save_server(url: str | None) -> None:
-    """Remember ``url`` (normalised) as the server, or forget it (``None`` or the default address). Raises
-    ``InvalidServerURL`` for a URL tokens must not be sent to, and ``OSError`` when the file cannot be written."""
-    data = _settings()
-    canonical = normalise_url(url) if url else ""
-    if canonical and canonical != DEFAULT_API_URL:
-        data[SETTING_SERVER] = canonical
-    else:
-        data.pop(SETTING_SERVER, None)
+def save_settings(change: Callable[[dict], None]) -> None:
+    """Write ``settings.json`` with what ``change`` did to its content, whole or not at all. Raises ``OSError``."""
+    data = settings()
+    change(data)
     path = identity.settings_path()
     folder = os.path.dirname(path)
     identity.private_dir(folder)
@@ -75,6 +71,20 @@ def save_server(url: str | None) -> None:
         except OSError:
             pass
         raise
+
+
+def save_server(url: str | None) -> None:
+    """Remember ``url`` (normalised) as the server, or forget it (``None`` or the default address). Raises
+    ``InvalidServerURL`` for a URL tokens must not be sent to, and ``OSError`` when the file cannot be written."""
+    canonical = normalise_url(url) if url else ""
+
+    def change(data: dict) -> None:
+        if canonical and canonical != DEFAULT_API_URL:
+            data[SETTING_SERVER] = canonical
+        else:
+            data.pop(SETTING_SERVER, None)
+
+    save_settings(change)
 
 
 def configured_url() -> str:
