@@ -433,7 +433,7 @@ def default_me(app: str) -> dict:
                   "download": app + "/download"},
         "plugin": {"latest_version": "9.9.0", "min_version": "9.0.0"},
         "client": {"id": CLIENT_ID, "name": "Oscar for SolidCraft", "app_name": "SolidCraft",
-                   "latest_version": "0.1.1", "min_version": "0.1.1", "download_url": app + "/download"},
+                   "latest_version": "0.2.0", "min_version": "0.2.0", "download_url": app + "/download"},
     }
 
 
@@ -497,7 +497,7 @@ class FakeOriginShape:
         self.gateway: list = []
         self.me: dict = {}
         self.models: dict = default_models()
-        self.plugin: dict = {"latest_version": "0.1.1", "min_version": "0.1.1", "download_url": ""}
+        self.plugin: dict = {"latest_version": "0.2.0", "min_version": "0.2.0", "download_url": ""}
         # state
         self.calls: list[RecordedCall] = []
         self.gateway_requests: list[RecordedCall] = []

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2027-01-01)
 
 - **You can share your chats with OriginShape, and Oscar asks first.** With an account that has accepted the current
   Terms, the first message in a chat brings up a question in the Assistant panel: **Share my chats** or **Don't share**.
